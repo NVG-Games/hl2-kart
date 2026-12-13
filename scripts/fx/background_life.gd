@@ -110,6 +110,6 @@ func _process(delta: float) -> void:
 			"res://assets/sound/ambient/levels/coast/seagulls_ambient1.wav",
 			"res://assets/sound/ambient/levels/coast/coastbird4.wav",
 			"res://assets/sound/ambient/machines/thumper_hit.wav"])
-		var cam := get_viewport().get_camera_3d()
+		var cam := RaceCamera.any_view(self)
 		if cam:
 			Game.play_3d(snd, cam.global_position + Vector3(randf_range(-80, 80), 20, randf_range(-80, 80)), -8.0, 1.0, 60.0)

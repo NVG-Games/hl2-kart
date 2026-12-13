@@ -3,12 +3,17 @@ extends Control
 ## Top-down track outline with racer blips (HUD yellow; player bright). Branches are drawn
 ## first, as bright dashes on the same dark edge as the main loop, so a shortcut stands out
 ## from the lap, and forks, merges and crossings read (a cave, under the lap, is left out).
-## Track hazards are small triangles on it.
+## Track hazards are small triangles on it. In a split-screen race every player of this PC is a
+## larger blip in its own colour, this map's own player the largest.
 
 const DASH := 5.0  # branch dash and gap lengths (px)
 const DASH_GAP := 3.0
 
 var race
+## The kart this map is for (a split-screen view's player; null: the race's player).
+var kart: Kart
+## No kart of its own: every player alike (the map in a three-player split screen's free quarter).
+var everyone := false
 var _pts := PackedVector2Array()
 var _branch_pts: Array[PackedVector2Array] = []
 var _branch_dashes: Array[PackedVector2Array] = []  # start / end pairs of each branch's dashes
@@ -104,11 +109,23 @@ func _draw() -> void:
 	draw_polyline(_pts, Color(0, 0, 0, 0.35), 9.0, true)
 	draw_polyline(_pts, Color8(255, 220, 0, 110), 4.0, true)
 	_draw_hazards()
+	var mine: Kart = null if everyone else (kart if kart != null else race.player)
+	var humans: Array = race.locals if race.get("split") == true else []
 	for k in race.karts:
-		if k == race.player:
+		if k == mine or k in humans:
 			continue
 		draw_circle(_map(k.global_position), 5.0, Color(k.char_data.get("color", Color.WHITE), 0.95))
-	if race.player:
-		var p: Vector2 = _map(race.player.global_position)
+	# split screen: the other players of this PC, each in its own colour
+	for i in humans.size():
+		if humans[i] == mine:
+			continue
+		var q: Vector2 = _map(humans[i].global_position)
+		draw_circle(q, 7.0, Color(0, 0, 0, 0.6))
+		draw_circle(q, 5.5, LocalPlayers.color(i))
+	if mine:
+		var p: Vector2 = _map(mine.global_position)
+		var li := humans.find(mine)
 		draw_circle(p, 8.0, Color(0, 0, 0, 0.6))
-		draw_circle(p, 6.0, Hl2Style.BRIGHT)
+		draw_circle(p, 6.0, LocalPlayers.color(li) if li >= 0 else Hl2Style.BRIGHT)
+		if li >= 0:
+			draw_arc(p, 9.5, 0.0, TAU, 20, Color(1, 1, 1, 0.9), 1.5, true)

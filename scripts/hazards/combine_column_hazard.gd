@@ -851,6 +851,7 @@ void fragment() {
 ## laser sight and its muzzle flash; the strips' marks pulsing through the warning.
 func _place(t: float) -> void:
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var views := RaceCamera.views.size() >= 2 and is_inside_tree()
 	var m := march_at(t)
 	var b := _burst_at(t)
 	var sc := float(p["scale"])
@@ -861,6 +862,8 @@ func _place(t: float) -> void:
 		var man: Dictionary = _men[j]
 		var node: Node3D = man["node"]
 		# a soldier far off is moved and posed a few times a second; standing at ease, less often still
+		if views:
+			cam = RaceCamera.near_to(self, node.global_position)  # split screen: the view nearest this soldier
 		var d := cam.global_position.distance_to(node.global_position) if cam else 0.0
 		var hz := (0.0 if d < POSE_NEAR else (30.0 if d < POSE_MID else 8.0)) if moving else \
 			(20.0 if d < POSE_NEAR else (10.0 if d < POSE_MID else 4.0))

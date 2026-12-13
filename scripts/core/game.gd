@@ -151,6 +151,8 @@ var settings := {
 	"allow_downloads": true,  # download a server's custom track in the lobby
 	"editor_hints": [],  # first-visit hints already seen
 	"editor_ui_size": 0.85,  # the track editor's panels and text: 0.75 SMALL, 0.85 MEDIUM, 1.0 LARGE
+	"split_layout": "rows",  # two players: "rows" (one above the other) or "columns" (side by side)
+	"split_players": [],  # the players screen's last picks: [{dev, character, vehicle}]
 	"editor_cam_speed": 30.0,
 	"editor_snap": {"on": true, "grid": 1.0, "angle": 15.0, "angle_on": true, "surface": true},
 	"editor_recent": [],
@@ -167,6 +169,10 @@ var session := {}
 ## The editor's TEST DRIVE (5.4; not saved, empty = a normal race): {track: "c_edit", laps, bots,
 ## hazards, difficulty, from, route, s, lat, errors}. race_setting reads it first, offline only.
 var test_drive := {}
+## A split-screen race's players, in order (LocalPlayers): [{dev, character, vehicle}]. Two or
+## more entries make the next offline race a split-screen one; empty (or one) is an ordinary race.
+## Not saved: the players screen fills it (settings.split_players keeps their last picks).
+var locals: Array = []
 
 ## The open track editor session (EditorSession): its document and undo history survive the test
 ## drive's scene changes.

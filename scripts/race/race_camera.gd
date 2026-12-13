@@ -3,14 +3,39 @@ extends Camera3D
 ## Chase camera (Source view: fov 75 at 4:3, hor+), intro flyby and finish orbit. While its kart
 ## drops out of play (into a liquid, off a deck, short of a jump) it stands back above the edge
 ## the kart went over and watches; it never sweeps through a wall or a deck.
+## In a split-screen race every player has one, each in its own SubViewport (SplitView): `views`
+## lists them, near() and of() find the one that sees a place or follows a kart, and what only one
+## player should see (the headcrab on its lens) is drawn on that view's own render layer.
 
 enum Mode { INTRO, CHASE, ORBIT }
 
 const FLASH_WHITE := Color(0.95, 0.98, 1.0)  # the scanner's photo flash
+const FOV := 66.0  # upright, at rest (KEEP_HEIGHT)
+const ALL_LAYERS := 0xFFFFF
+const PRIVATE_FIRST := 15  # render layers 16-19: view 0-3's own
+const PRIVATE_MASK := 0xF << PRIVATE_FIRST
+
+## Every race camera in the tree: one in an ordinary race, one a player in split screen.
+static var views: Array[RaceCamera] = []
 
 var target: Kart
 var mode := Mode.INTRO
 var intro_t := 0.0
+## The share of the full-screen field of view this camera keeps (split screen: two views one above
+## the other are 32:9, where the full angle would stretch the sides like a fisheye).
+var fov_scale := 1.0:
+	set(v):
+		if is_equal_approx(v, fov_scale):
+			return
+		fov_scale = v
+		if is_node_ready():
+			fov = FOV * v
+## Split screen: the number of this camera's view (0-3); -1 in an ordinary race. It then draws its
+## own private render layer and none of the other views'.
+var view_index := -1:
+	set(v):
+		view_index = v
+		cull_mask = ALL_LAYERS if v < 0 else (ALL_LAYERS & ~PRIVATE_MASK) | private_layer()
 var _fwd := Vector3.FORWARD
 var _shake := 0.0
 var _pos := Vector3.ZERO
@@ -28,10 +53,71 @@ var _flash_tw: Tween
 
 func _ready() -> void:
 	add_to_group("race_camera")
-	fov = 66.0
+	fov = FOV * fov_scale
 	near = 0.08
 	far = 9000.0
 	keep_aspect = Camera3D.KEEP_HEIGHT
+
+
+func _enter_tree() -> void:
+	if not (self in views):
+		views.append(self)
+
+
+func _exit_tree() -> void:
+	views.erase(self)
+
+
+## The render layer only this camera's view draws (split screen), else the ordinary first layer.
+func private_layer() -> int:
+	return (1 << (PRIVATE_FIRST + view_index)) if view_index >= 0 else 1
+
+
+## The render layers every view but this camera's draws (split screen), else the first layer.
+func others_layers() -> int:
+	return (PRIVATE_MASK & ~private_layer()) if view_index >= 0 else 1
+
+
+## Puts every mesh under `node` on the render layers `mask`.
+static func set_layers(node: Node, mask: int) -> void:
+	if node is VisualInstance3D:
+		(node as VisualInstance3D).layers = mask
+	for c in node.get_children():
+		set_layers(c, mask)
+
+
+## The camera a thing at `pos` is seen by: in a split-screen race the nearest of the players'
+## cameras; otherwise the viewport's own camera (the race's, the editor's, the menu's; none on a
+## dedicated server), as `node.get_viewport().get_camera_3d()` gives it.
+static func near_to(node: Node, pos: Vector3) -> Camera3D:
+	if views.size() >= 2:
+		var best: RaceCamera = null
+		var bd := INF
+		for c in views:
+			var d := c.global_position.distance_squared_to(pos)
+			if d < bd:
+				bd = d
+				best = c
+		return best
+	var vp := node.get_viewport() if node != null and node.is_inside_tree() else null
+	return vp.get_camera_3d() if vp else null
+
+
+## A camera to make a sound around or a decision by: one of the players' at random in a
+## split-screen race (so each gets its share), else the viewport's own.
+static func any_view(node: Node) -> Camera3D:
+	if views.size() >= 2:
+		return views[randi() % views.size()]
+	var vp := node.get_viewport() if node != null and node.is_inside_tree() else null
+	return vp.get_camera_3d() if vp else null
+
+
+## The race camera that follows `kart`, or null (a computer driver, another player's kart).
+static func of(kart: Kart) -> RaceCamera:
+	for c in views:
+		if c.target == kart:
+			return c
+	return null
 
 
 func shake(amount: float) -> void:
@@ -148,8 +234,8 @@ func _chase(delta: float) -> void:
 	_look_t = 0.0
 	global_position = _pos
 	look_at(focus + dir * 5.0 + _up * (1.4 + rise * 0.4), _up)
-	var fov_t := 66.0 + clampf(k.speed / k.max_speed, 0.0, 1.3) * 8.0 + (6.0 if k.boost_time > 0.0 else 0.0)
-	fov = lerpf(fov, fov_t, minf(1.0, delta * 3.0))
+	var fov_t := FOV + clampf(k.speed / k.max_speed, 0.0, 1.3) * 8.0 + (6.0 if k.boost_time > 0.0 else 0.0)
+	fov = lerpf(fov, fov_t * fov_scale, minf(1.0, delta * 3.0))
 
 
 ## Height the camera keeps above while its kart drops out of play, -INF while it races: sinking
@@ -214,7 +300,7 @@ func _drop_view(k: Kart, floor_y: float, space: PhysicsDirectSpaceState3D, delta
 		look_at(focus, Vector3.UP if absf(look.normalized().y) < 0.97 else _edge_fwd)
 	# zoomed in on a kart far below, framed about as wide as the chase camera frames it
 	var zoom := rad_to_deg(2.0 * atan(tan(deg_to_rad(33.0)) * 14.0 / maxf(look.length(), 14.0)))
-	fov = lerpf(fov, clampf(zoom, 32.0, 66.0), minf(1.0, delta * 3.0))
+	fov = lerpf(fov, clampf(zoom, 32.0, FOV) * fov_scale, minf(1.0, delta * 3.0))
 
 
 ## Where round `focus` (the dropped kart) it can be seen from (see _spot): as far out as `want`

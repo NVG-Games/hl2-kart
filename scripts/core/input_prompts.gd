@@ -166,6 +166,7 @@ var _r_forced := false  # the running buzz is a forced one (OPTIONS test): a pau
 var _r_after_end := 0  # a longer buzz a short strong one cut into: it goes on when that ends
 var _r_after_weak := 0.0
 var _r_after_strong := 0.0
+var _r_split := {}  # rumble_on(): device -> [when it ends (msec), weak, strong]
 var _listen := {}  # listen(): action, cls, slot, apply, armed, end (msec)
 var _rest := {}  # listen(): device * 16 + axis -> where that axis rests
 var _arm := {}  # listen(): device * 16 + axis -> it has been near its rest since listening began
@@ -539,7 +540,7 @@ func _notification(what: int) -> void:
 
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_msec()
-	if get_tree().paused and not _r_forced and (now < _r_end or _r_after_end > now):
+	if get_tree().paused and not _r_forced and (now < _r_end or _r_after_end > now or not _r_split.is_empty()):
 		stop_rumble()
 	elif _r_after_end > 0 and now >= _r_end:
 		# the short strong buzz is over: the longer one it cut into goes on for what is left of it
@@ -810,8 +811,15 @@ static func event_text(ev: InputEvent, pad_style_id: String) -> String:
 	if ev == null:
 		return ""
 	if ev is InputEventKey:
-		var code := _key_label(ev as InputEventKey)
-		return KEY_TEXT.get(code, OS.get_keycode_string(code).to_upper())
+		var ke := ev as InputEventKey
+		var code := _key_label(ke)
+		var name: String = KEY_TEXT.get(code, OS.get_keycode_string(code).to_upper())
+		# one of the two Shifts or Ctrls (split screen gives each half of the keyboard its own)
+		if ke.location == KEY_LOCATION_LEFT:
+			return "L " + name
+		if ke.location == KEY_LOCATION_RIGHT:
+			return "R " + name
+		return name
 	if ev is InputEventMouseButton:
 		var mb := (ev as InputEventMouseButton).button_index
 		return MOUSE_TEXT.get(mb, "MOUSE %d" % mb)
@@ -977,9 +985,42 @@ func _start_rumble(dev: int, weak: float, strong: float, end: int, force: bool) 
 	Input.start_joy_vibration(dev, weak, strong, maxi(end - Time.get_ticks_msec(), 1) / 1000.0)
 
 
+## Split screen: a buzz on one player's own pad (`device`), whichever device was used last. As
+## rumble(): times Game.settings["vibration"], never while paused or in the background, and a
+## weaker buzz never cuts a stronger one short on the same pad.
+func rumble_on(device: int, weak: float, strong: float, seconds: float) -> void:
+	var amp := clampf(float(Game.settings.get("vibration", 0.7)), 0.0, 1.0)
+	if device < 0 or amp <= 0.0 or seconds <= 0.0 or not _focused or get_tree().paused:
+		return
+	if device not in Input.get_connected_joypads():
+		return
+	weak = clampf(weak * amp, 0.0, 1.0)
+	strong = clampf(strong * amp, 0.0, 1.0)
+	var now := Time.get_ticks_msec()
+	var end := now + int(seconds * 1000.0)
+	var cur: Array = _r_split.get(device, [0, 0.0, 0.0])
+	if now < int(cur[0]):
+		if weak <= float(cur[1]) and strong <= float(cur[2]):
+			return
+		weak = maxf(weak, float(cur[1]))
+		strong = maxf(strong, float(cur[2]))
+		end = maxi(end, int(cur[0]))
+	_r_split[device] = [end, weak, strong]
+	Input.start_joy_vibration(device, weak, strong, maxi(end - now, 1) / 1000.0)
+
+
+## The pad `device` echoes when it is one pad the system shows as two devices (DS4Windows, Steam
+## Input: found when both send the same press within TWIN_MS), else -1.
+func twin_of(device: int) -> int:
+	return int(_twins.get(device, -1))
+
+
 func stop_rumble() -> void:
 	if _r_dev >= 0:
 		Input.stop_joy_vibration(_r_dev)
+	for d in _r_split:
+		Input.stop_joy_vibration(int(d))
+	_r_split.clear()
 	_r_end = 0
 	_r_weak = 0.0
 	_r_strong = 0.0

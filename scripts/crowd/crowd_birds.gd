@@ -68,7 +68,9 @@ func nodes() -> Array:
 func tick(now: float, cp: Vector3) -> void:
 	for f in flocks:
 		var c: Vector3 = f["center"]
-		if c.distance_to(cp) > NEAR + float(f["radius"]):
+		# (split screen: the view nearest this flock)
+		var cam := RaceCamera.near_to(self, c)
+		if c.distance_to(cam.global_position if cam else cp) > NEAR + float(f["radius"]):
 			continue
 		match str(f["state"]):
 			"ground":
@@ -177,14 +179,15 @@ func _process(delta: float) -> void:
 		return
 	_t += _acc
 	_acc = 0.0
-	var cam := get_viewport().get_camera_3d()
-	if cam == null:
-		return
-	var cp := cam.global_position
 	var busy := _flying > 0
 	for f in flocks:
 		var c: Vector3 = f["center"]
 		var air: bool = f["air"]
+		# (split screen: the view nearest this flock)
+		var cam := RaceCamera.near_to(self, c)
+		if cam == null:
+			return
+		var cp := cam.global_position
 		if c.distance_to(cp) > NEAR + 60.0 or not (air or str(f["state"]) == "flying" or str(f["state"]) == "landing"):
 			continue
 		for b in f["birds"]:

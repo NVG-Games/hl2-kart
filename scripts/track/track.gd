@@ -22,6 +22,9 @@ var item_boxes: Array[ItemBox] = []
 var _static_shapes := {}
 var bsp: BspWorld
 var is_bsp := false
+## A split-screen race: how many views draw this track (0: an ordinary race). With two or more,
+## apply_quality leaves realtime GI and SSR off.
+var split_views := 0
 ## the circuit's traps and shooters (scripts/hazards); none when the race's hazards rule is OFF
 var hazards: HazardDirector
 ## the start arch (its Breencast; the spectators' remarks go through it)
@@ -406,17 +409,18 @@ static func _make_environment(sky_name: String, d: Dictionary, bsp: bool) -> Arr
 
 ## GRAPHICS preset from Options: LOW / MEDIUM / HIGH (can change mid-race from the pause menu).
 func apply_quality() -> void:
-	apply_quality_to(env, sun, get_viewport(), data, is_bsp)
+	apply_quality_to(env, sun, get_viewport(), data, is_bsp, split_views)
 
 
 ## The GRAPHICS preset on an environment, its sun and the viewport (MSAA): realtime GI, SSR, SSAO,
 ## glow, shadow splits and distance. `vp` may be null.
-static func apply_quality_to(e: Environment, s: DirectionalLight3D, vp: Viewport, d: Dictionary, bsp := false) -> void:
+## `views` >= 2 (a split-screen race draws the world that many times): no realtime GI and no SSR.
+static func apply_quality_to(e: Environment, s: DirectionalLight3D, vp: Viewport, d: Dictionary, bsp := false, views := 0) -> void:
 	var q: int = int(Game.settings.get("quality", 2))
 	var de = d.get("env", {})
 	# BSP maps carry their own baked light: no realtime GI on top
-	e.sdfgi_enabled = q >= 2 and not bsp and bool(de.get("sdfgi", true) if de is Dictionary else true)
-	e.ssr_enabled = q >= 2
+	e.sdfgi_enabled = q >= 2 and views < 2 and not bsp and bool(de.get("sdfgi", true) if de is Dictionary else true)
+	e.ssr_enabled = q >= 2 and views < 2
 	e.ssao_enabled = q >= 1
 	e.glow_enabled = q >= 1
 	s.shadow_enabled = true

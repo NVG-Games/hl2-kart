@@ -298,7 +298,7 @@ func _animate(t: float, dt: float) -> void:
 		play(_snd["idle"], global_position, -2.0, 18.0)
 	if anims == null or sk == null:
 		return
-	var cam := get_viewport().get_camera_3d()
+	var cam := RaceCamera.near_to(self, global_position)
 	var near := cam != null and cam.global_position.distance_to(global_position) < POSE_NEAR
 	if not AnimSet.due(model, t, 0.0 if near else 12.0):
 		return

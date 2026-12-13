@@ -64,7 +64,7 @@ func _process(delta: float) -> void:
 	if _bird_t > 0.0:
 		return
 	_bird_t = randf_range(BIRD_GAP.x, BIRD_GAP.y)
-	var cam := get_viewport().get_camera_3d()
+	var cam := RaceCamera.any_view(self)
 	if cam == null:
 		return
 	# up in the trees 25-60 m off, any way round the camera

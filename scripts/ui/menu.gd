@@ -370,6 +370,8 @@ func _on_prepared(ok: bool, reason: String, id: String, cover: Array) -> void:
 		for n in cover:
 			(n as Node).queue_free())
 	Game.play_music_mode("menu")
+	if setup:
+		setup.start_failed()
 	_message("TRACK", "%s could not be prepared: %s" % [Game.track(id).get("name", "The track"), reason if reason != "" else "unknown error"])
 
 

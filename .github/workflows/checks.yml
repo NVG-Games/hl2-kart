@@ -52,3 +52,8 @@ jobs:
         # a parse error leaves Godot idle: the timeout ends the step
         timeout-minutes: 4
         run: ./godot --headless --path . res://tests/net_track_test.tscn -- unit
+
+      - name: Split screen
+        # a parse error leaves Godot idle: the timeout ends the step
+        timeout-minutes: 3
+        run: ./godot --headless --path . res://tests/split_test.tscn -- ci

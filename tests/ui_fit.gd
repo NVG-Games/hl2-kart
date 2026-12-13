@@ -1,6 +1,6 @@
 extends Node
-## Layout check for every menu screen (TRACK EDITOR's home on each tab, NEW RACE's track browser, the
-## server browser and the lobby with their TRACK columns included): lists controls that stick out of the
+## Layout check for every menu screen (TRACK EDITOR's home on each tab, NEW RACE's track browser and
+## its split-screen players screen, the server browser and the lobby with their TRACK columns included): lists controls that stick out of the
 ## window or are squeezed below their minimum size, and saves a screenshot of
 ## each screen. Run at a few window shapes (1600x900, 1280x1024, 2560x1080): --resolution with a
 ## window, or the optional second argument, which also works headless (it sizes the root window:
@@ -95,6 +95,13 @@ class Runner:
 		await _check("track_browser")
 		if menu.setup.browser and is_instance_valid(menu.setup.browser):
 			menu.setup.browser.close()
+		# NEW RACE > SPLIT SCREEN: the players screen with one player, then with four
+		menu.setup.open_split()
+		await _check("split_one")
+		for d in ["kb2", "pad:0", "pad:1"]:
+			menu.setup.split._join(d, false)
+		await _check("split_four")
+		menu.setup._close_split()
 		menu.setup.back.emit()
 		# TRACK EDITOR's home, each tab (the first-visit card shows on TEMPLATES)
 		menu._open_editor_home()

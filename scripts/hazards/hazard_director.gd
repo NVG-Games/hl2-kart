@@ -198,7 +198,10 @@ func step(t: float, dt: float) -> void:
 	local_karts.assign(karts.filter(func(k: Kart) -> bool: return not k.remote))
 	_expire_immunity()
 	var cam := get_viewport().get_camera_3d() if not Net.dedicated else null
+	var views := RaceCamera.views.size() >= 2
 	for h in list:
+		if views:
+			cam = RaceCamera.near_to(self, h.global_position)  # split screen: the view nearest this hazard
 		var near := _near(h, cam)
 		if near != h.awake:
 			h.awake = near

@@ -384,9 +384,9 @@ static func _super_punt(k: Kart) -> void:
 	Effects.punt_flash(k.get_parent(), m.origin + fwd * 3.0, fwd)
 	Effects.punt_flash(k.get_parent(), m.origin + fwd * 9.0, fwd)
 	Effects.shock_ring(k.get_parent(), m.origin + fwd * 2.0, fwd, 9.0, blue, 0.45)
-	var cam = k.race.get("camera") if k.race else null
-	if cam is RaceCamera and (cam as RaceCamera).target == k:
-		(cam as RaceCamera).shake(0.7)
+	var cam := RaceCamera.of(k)
+	if cam:
+		cam.shake(0.7)
 	for o in blast_targets(k):
 		var kart := o as Kart
 		var d := kart.global_position - m.origin

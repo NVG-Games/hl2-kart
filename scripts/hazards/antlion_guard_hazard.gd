@@ -870,8 +870,7 @@ func _show(t: float, dt: float) -> void:
 func _pose(st: Array, t: float) -> void:
 	if anims == null or _sk == null:
 		return
-	var vp := get_viewport()
-	var cam := vp.get_camera_3d() if vp else null
+	var cam := RaceCamera.near_to(self, st[0]) if is_inside_tree() else null
 	var near := cam != null and cam.global_position.distance_to(st[0]) < POSE_NEAR
 	if not AnimSet.due(_model, t, 0.0 if near else 15.0):
 		return

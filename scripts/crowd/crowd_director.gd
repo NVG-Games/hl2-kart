@@ -334,7 +334,9 @@ func _process(delta: float) -> void:
 	if _acc < TICK:
 		return
 	_acc = fmod(_acc, TICK)
-	var cam := get_viewport().get_camera_3d()
+	# (split screen: the first player's view decides what one view must; each group goes by the
+	# view nearest it, _view)
+	var cam: Camera3D = RaceCamera.views[0] if RaceCamera.views.size() >= 2 else get_viewport().get_camera_3d()
 	if cam == null:
 		return
 	var now := CrowdActor.now()
@@ -348,7 +350,8 @@ func _process(delta: float) -> void:
 	if not _held.is_empty():
 		_retry_held(now, cp)
 	for gi in range(_phase, groups.size(), 3):
-		_tick_group(groups[gi], now, cp, cf)
+		var gc := _view(groups[gi].center, cam)
+		_tick_group(groups[gi], now, gc.global_position, -gc.global_basis.z)
 	_phase = (_phase + 1) % 3
 	if _phase == 0:
 		_budget(cp)
@@ -379,6 +382,15 @@ func _advance(list: Array[CrowdActor], hz: float, r: Array, delta: float) -> voi
 		if a.look:
 			a.skel.advance(1.0 / hz)
 	r[1] = (int(r[1]) + n) % list.size()
+
+
+## The camera a group at `pos` is seen by: the nearest player's view in a split-screen race,
+## else `cam` (the viewport's own).
+func _view(pos: Vector3, cam: Camera3D) -> Camera3D:
+	if RaceCamera.views.size() < 2:
+		return cam
+	var c := RaceCamera.near_to(self, pos)
+	return c if c != null else cam
 
 
 # ---------------------------------------------------------------- karts
@@ -711,7 +723,7 @@ func _join_in(g: Group, cat: String, mine: bool) -> void:
 
 ## The `n` members nearest the camera.
 func _near_members(g: Group, n: int) -> Array:
-	var cam := get_viewport().get_camera_3d()
+	var cam := RaceCamera.near_to(self, g.center)
 	if cam == null or g.members.is_empty():
 		return []
 	if g.members.size() <= n:
@@ -833,7 +845,8 @@ func _budget(cp: Vector3) -> void:
 	for g: Group in near:
 		if left <= 0:
 			break
-		var ms: Array = g.members if g.members.size() <= left else nearest_first(g.members, cp, left)
+		var ms: Array = g.members if g.members.size() <= left else nearest_first(g.members,
+			RaceCamera.near_to(self, g.center).global_position if RaceCamera.views.size() >= 2 else cp, left)
 		for a: CrowdActor in ms:
 			on[a] = true
 			if g.tier == 0 and a.skel:

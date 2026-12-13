@@ -6,6 +6,13 @@ extends CanvasLayer
 ## player's binding on the device in use (PromptLabel): the rescue hint, the intro's SKIP, the
 ## item box's corner and the hints under the pause menu and the results. Beside the pause menu a
 ## panel shows the controls on a picture of the pad or keyboard in use (PauseControls).
+## In a split-screen race (Race.split) there is one Hud a player, in its view (Mode.VIEW: that
+## player's counters, item, messages and prompts, with its own device's keys), and one over the
+## whole screen (Mode.OVERLAY: the pause menu, each player's keys beside it, and the results).
+
+## FULL: the whole Hud of an ordinary race. VIEW: one split-screen player's, inside its view.
+## OVERLAY: what the split-screen players share, over every view.
+enum Mode { FULL, VIEW, OVERLAY }
 
 const U := Hl2Style.UNIT
 # HudHealth / HudSuit geometry (layout units): the label, the big digits and the small "/N"
@@ -20,6 +27,14 @@ const WRONG_RED := Color8(255, 48, 32)
 const PAUSE_RED := Color(1.0, 0.35, 0.3)
 
 var race
+var mode := Mode.FULL
+## A view's Hud: the kart it is for and the camera that follows it (null: the race's player and camera).
+var kart: Kart
+var cam: Camera3D
+## A view's Hud: its player's number (0-3; -1 otherwise), device and action prefix ("p2_").
+var index := -1
+var device := ""
+var prefix := ""
 var root: Control
 var pos_num: Label
 var pos_of: Label
@@ -47,7 +62,7 @@ var standings: VBoxContainer
 var minimap: Control
 var pause_panel: Control
 ## Beside the pause column (and the online MENU): the controls for the device in use.
-var controls_panel: PauseControls
+var controls_panel: Control
 var results_panel: Control
 var _shown_item := ""
 var _roulette_t := 0.0
@@ -82,14 +97,25 @@ var test_line: Label
 var pause_test_line: Label
 
 
-func setup(r) -> void:
+## `view`: the SplitView a Mode.VIEW Hud belongs to (its kart, camera, player number and device).
+func setup(r, mode_ := Mode.FULL, view: SplitView = null) -> void:
 	race = r
+	mode = mode_
+	if view != null:
+		kart = view.kart
+		cam = view.camera
+		index = view.index
+		device = view.device
+		prefix = LocalPlayers.prefix(index)
 	layer = 5
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	root = Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	if mode == Mode.OVERLAY:
+		_setup_overlay()
+		return
 	# under every panel: a wash of colour when the player's kart goes into water / slime
 	_tint = ColorRect.new()
 	_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -106,6 +132,49 @@ func setup(r) -> void:
 	_build_notice()
 	if race.is_test_drive():
 		_build_test_line()
+	_build_big()
+	_build_rescue_hint()
+	if mode == Mode.VIEW:
+		_build_tag()
+		# (one view draws every item's model once; the others share what it loaded)
+		if index == 0:
+			_prewarm_items()
+		return
+	_build_skip_hint()
+	_build_pause()
+	add_to_group(InputPrompts.SCREEN_GROUP)
+	# the pad the player was using went away: offline the race pauses, online a notice shows
+	InputPrompts.controller_lost.connect(_on_controller_lost)
+	InputPrompts.controller_back.connect(_on_controller_back)
+	if race.online:
+		_build_chat()
+	# what effects, items and hazards first draw mid-race is drawn once now, while the race loads
+	Effects.prewarm(race.camera, race.track)
+	_prewarm_items()
+
+
+## The split-screen players' shared Hud: the intro's SKIP, the pause menu and the results.
+func _setup_overlay() -> void:
+	_build_big()
+	_build_skip_hint()
+	_build_pause()
+	add_to_group(InputPrompts.SCREEN_GROUP)
+	# a player's own pad went away: the race pauses and says whose
+	InputPrompts.pad_disconnected.connect(_on_player_pad.bind(false))
+	InputPrompts.pad_connected.connect(_on_player_pad.bind(true))
+	Effects.prewarm(race.camera, race.track)
+
+
+## The kart this Hud shows: its view's player, or the race's.
+func _kart() -> Kart:
+	return kart if kart != null else race.player
+
+
+func _cam() -> Camera3D:
+	return cam if cam != null else race.camera
+
+
+func _build_big() -> void:
 	big = Hl2Style.number("", 120, Hl2Style.BRIGHT)
 	big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	big.set_anchors_preset(Control.PRESET_CENTER)
@@ -114,13 +183,22 @@ func setup(r) -> void:
 	big.label_settings.font = Hl2Style.text_font(true)
 	big.label_settings.font_size = BIG_FONT
 	root.add_child(big)
+
+
+func _build_rescue_hint() -> void:
 	# respawn (R, View, Create, minus...) calls the track's own rescuer (Rescuer.kind_of)
 	var how: String = {"teleport": "TO TELEPORT OUT", "xen_portal": "TO OPEN A PORTAL", "crane": "TO CALL THE CRANE",
 		"combine_teleport": "TO CALL A TELEPORT", "vortigaunt": "TO CALL THE VORTIGAUNTS"}.get(Rescuer.kind_of(race.track),
 		"TO CALL A SCANNER")
-	rescue_label = _hud_prompt("STUCK?  PRESS {respawn} " + how, 13 * U)
+	# (a split-screen player: its own device's key)
+	rescue_label = _hud_prompt("STUCK?  PRESS {%srespawn} %s" % [prefix, how], 13 * U)
+	if mode == Mode.VIEW:
+		rescue_label.style = LocalPlayers.style(device)
 	rescue_hint = _bottom_center(rescue_label, 150)
 	rescue_hint.visible = false
+
+
+func _build_skip_hint() -> void:
 	# offline the intro's fly-by skips on confirm (race.gd): just above the MPH box (12-50 U up)
 	skip_hint = _hud_prompt("{ui_accept} SKIP", 9 * U)
 	skip_hint.anchor_left = 1.0
@@ -135,16 +213,23 @@ func setup(r) -> void:
 	skip_hint.offset_bottom = -56 * U
 	skip_hint.visible = false
 	root.add_child(skip_hint)
-	_build_pause()
-	add_to_group(InputPrompts.SCREEN_GROUP)
-	# the pad the player was using went away: offline the race pauses, online a notice shows
-	InputPrompts.controller_lost.connect(_on_controller_lost)
-	InputPrompts.controller_back.connect(_on_controller_back)
-	if race.online:
-		_build_chat()
-	# what effects, items and hazards first draw mid-race is drawn once now, while the race loads
-	Effects.prewarm(race.camera, race.track)
-	_prewarm_items()
+
+
+## A split-screen view's corner: PLAYER 2 in the player's colour, and who it drives as.
+func _build_tag() -> void:
+	var tf := Hl2Style.text_font(true)
+	var title := "PLAYER %d" % (index + 1)
+	var who := str(kart.char_data.get("short", kart.char_data.get("name", ""))).to_upper() if kart else ""
+	# as wide as both need: the number, a gap, the racer's name
+	var tw := _w(tf, title, 9.5 * U)
+	var w := ceilf(PAD + tw + 10.0 + _w(tf, who, 7.0 * U) + PAD)
+	var p := _box(16, 10, w, 26, false, false)
+	var t := Hl2Style.label(title, 9.5 * U, LocalPlayers.color(index))
+	t.position = Vector2(PAD, 6) * U
+	p.add_child(t)
+	var n := Hl2Style.label(who, 7.0 * U, Color(1, 1, 1, 0.8))
+	n.position = Vector2(PAD + tw + 10.0, 8.5) * U
+	p.add_child(n)
 
 
 ## A HUD line with input icons in it, in the HUD's Verdana bold and yellow (icons tinted to match).
@@ -310,7 +395,9 @@ func _build_item() -> void:
 	item_box.add_child(item_name)
 	# which button fires it, small in the corner (for the first races); a name on a keycap grows
 	# to the left
-	item_glyph = InputGlyph.new("use_item", 15 * U)
+	item_glyph = InputGlyph.new(prefix + "use_item", 15 * U)
+	if mode == Mode.VIEW:
+		item_glyph.style = LocalPlayers.style(device)
 	item_glyph.anchor_left = 1.0
 	item_glyph.anchor_right = 1.0
 	item_glyph.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -350,6 +437,7 @@ func _build_standings() -> void:
 func _build_minimap() -> void:
 	minimap = Minimap.new()
 	minimap.race = race
+	minimap.kart = kart
 	minimap.anchor_left = 1.0
 	minimap.anchor_right = 1.0
 	minimap.anchor_top = 0.5
@@ -518,7 +606,7 @@ func _build_lock_warning() -> void:
 
 
 func _update_lock(k: Kart, delta: float) -> void:
-	var on: bool = k.hazard_lock > 0.0 and race.camera != null and not get_tree().paused
+	var on: bool = k.hazard_lock > 0.0 and _cam() != null and not get_tree().paused
 	_lock_ui.visible = on
 	if not on:
 		_lock_beep = 0.0
@@ -533,11 +621,15 @@ func _update_lock(k: Kart, delta: float) -> void:
 
 
 func _draw_lock() -> void:
-	var k: Kart = race.player
-	var cam: Camera3D = race.camera
+	var k := _kart()
+	var view := _cam()
+	if k == null or view == null:
+		return
 	var c := _lock_ui.size * 0.5
-	var at := cam.unproject_position(k.hazard_lock_from)
-	if cam.is_position_behind(k.hazard_lock_from):
+	# (a view's camera draws into its own viewport, as many pixels as the view has: the point comes
+	# back in those, the Hud's canvas is the size its layout was made for)
+	var at := view.unproject_position(k.hazard_lock_from) * _canvas_scale(view)
+	if view.is_position_behind(k.hazard_lock_from):
 		at = c - (at - c) * 100.0  # behind: towards the other side, out at the edge
 	var m := 46.0 * U
 	var p := at.clamp(Vector2(m, m), _lock_ui.size - Vector2(m, m))
@@ -630,8 +722,12 @@ func _build_pause() -> void:
 		if not pause_panel.has_meta("first"):
 			pause_panel.set_meta("first", b)
 	v.add_child(PromptBar.new(hints, 16))
-	# the controls beside it, for the pad or the keyboard in use (never focused: the D-pad stays here)
-	controls_panel = PauseControls.new(race.online)
+	# the controls beside it, for the pad or the keyboard in use (never focused: the D-pad stays
+	# here); split screen: every player's own keys
+	if mode == Mode.OVERLAY:
+		controls_panel = SplitControls.new(race.views)
+	else:
+		controls_panel = PauseControls.new(race.online)
 	pause_panel.add_child(controls_panel)
 
 
@@ -662,7 +758,9 @@ func _open_options() -> void:
 		_options = null
 		controls_panel.visible = true
 		_pause_col.visible = true
-		minimap.visible = Game.settings.get("show_minimap", true)
+		_show_minimaps()
+		if mode == Mode.OVERLAY:
+			_players_changed()
 		(pause_panel.get_meta("first") as Button).grab_focus())
 
 
@@ -695,6 +793,55 @@ func _toggle_pause() -> void:
 			_options.close()
 
 
+## Split screen, OPTIONS closed: a pad binding or the stick's dead zone may have changed, so the
+## players' own actions are built again, and the keys beside the pause menu with them.
+func _players_changed() -> void:
+	LocalPlayers.apply(LocalPlayers.players())
+	var was := controls_panel.visible
+	controls_panel.queue_free()
+	controls_panel = SplitControls.new(race.views)
+	controls_panel.visible = was
+	pause_panel.add_child(controls_panel)
+
+
+## OPTIONS closed: the map shows as its switch there says (every view's, in split screen).
+func _show_minimaps() -> void:
+	var on: bool = Game.settings.get("show_minimap", true)
+	if minimap:
+		minimap.visible = on
+	if mode == Mode.OVERLAY:
+		for v in race.views:
+			if v.hud and v.hud.minimap:
+				v.hud.minimap.visible = on
+
+
+## Split screen: a pad went away or came back. A player's own pad going pauses the race and says
+## whose it was; back, the note says so (the race stays paused until someone resumes it).
+func _on_player_pad(pad: int, _pad_name: String, back: bool) -> void:
+	for v in race.views:
+		if LocalPlayers.pad_id(v.device) != pad:
+			continue
+		if back:
+			if pause_panel.visible and _pad_note.visible:
+				_set_pad_note("PLAYER %d: CONTROLLER CONNECTED" % (v.index + 1))
+			return
+		_set_pad_note("PLAYER %d: CONTROLLER DISCONNECTED" % (v.index + 1), "Reconnect it to carry on.")
+		if not get_tree().paused and results_panel == null and race._phase in ["intro", "count", "race"]:
+			_toggle_pause()
+		return
+
+
+## How many canvas units of this Hud one pixel of `view`'s viewport is (1 in an ordinary race; a
+## split-screen view's Hud is laid out on a canvas larger than the view has pixels).
+func _canvas_scale(view: Camera3D) -> Vector2:
+	var vp := view.get_viewport()
+	if vp == null or mode != Mode.VIEW:
+		return Vector2.ONE
+	var px := Vector2(vp.size) if vp is SubViewport else vp.get_visible_rect().size
+	var canvas := vp.get_visible_rect().size
+	return Vector2(canvas.x / maxf(px.x, 1.0), canvas.y / maxf(px.y, 1.0))
+
+
 ## The note beside PAUSED ("" hides it) and the smaller line under it.
 func _set_pad_note(text: String, sub := "") -> void:
 	_pad_note.text = text
@@ -721,6 +868,8 @@ func _on_controller_back(by_pad: bool) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if mode == Mode.VIEW:
+		return
 	if chat_input and event.is_action_pressed("chat") and not chat_input.visible and not pause_panel.visible:
 		get_viewport().set_input_as_handled()
 		_open_chat()
@@ -758,6 +907,14 @@ func liquid_flash(kind: int) -> void:
 	tw.tween_property(_tint, "color:a", 0.0, 0.9).set_ease(Tween.EASE_IN)
 
 
+## 1 -> "1ST", 2 -> "2ND", 3 -> "3RD", 4 -> "4TH".
+static func ordinal(n: int) -> String:
+	var tail := "TH"
+	if n % 100 < 11 or n % 100 > 13:
+		tail = {1: "ST", 2: "ND", 3: "RD"}.get(n % 10, "TH")
+	return "%d%s" % [n, tail]
+
+
 func big_text(t: String, seconds: float) -> void:
 	big.text = t
 	# a long message ("ANTLION CAVES: DRIVE OUT!") is set smaller, so it fits the box across the
@@ -771,9 +928,15 @@ func big_text(t: String, seconds: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if race == null or race.player == null:
+	if race == null:
 		return
-	var k: Kart = race.player
+	if mode == Mode.OVERLAY:
+		skip_hint.visible = race._phase == "intro" and not get_tree().paused
+		_fade_big(delta)
+		return
+	var k := _kart()
+	if k == null:
+		return
 	var total: int = race.karts.size()
 	_set_counter(pos_num, pos_of, str(k.place), "/%d" % total)
 	if race.free_drive():
@@ -813,15 +976,20 @@ func _process(delta: float) -> void:
 	rescue_hint.visible = _rescue_t > 2.0
 	if rescue_hint.visible:
 		rescue_hint.modulate.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.008)
-	skip_hint.visible = race._phase == "intro" and not race.online and not race.demo and not get_tree().paused
+	if skip_hint:
+		skip_hint.visible = race._phase == "intro" and not race.online and not race.demo and not get_tree().paused
 	_update_standings()
+	_fade_big(delta)
+	if item_holder.get_child_count() > 0:
+		(item_holder.get_child(0) as Node3D).rotation.y += delta * 1.5
+
+
+func _fade_big(delta: float) -> void:
 	if big_t > 0.0:
 		big_t -= delta
 		big.modulate.a = clampf(big_t * 2.0, 0.0, 1.0)
 		if big_t <= 0.0:
 			big.text = ""
-	if item_holder.get_child_count() > 0:
-		(item_holder.get_child(0) as Node3D).rotation.y += delta * 1.5
 
 
 func _update_item(k: Kart, delta: float) -> void:
@@ -887,6 +1055,7 @@ func _set_item_model(id: String) -> void:
 func _update_standings() -> void:
 	var sorted: Array = race.karts.duplicate()
 	sorted.sort_custom(func(a, b): return a.place < b.place)
+	var mine := _kart()
 	for i in mini(sorted.size(), standings.get_child_count()):
 		var k: Kart = sorted[i]
 		var row := standings.get_child(i) as PanelContainer
@@ -894,9 +1063,22 @@ func _update_standings() -> void:
 		row.visible = true
 		var who: String = k.nick if race.online and k.nick != "" else k.char_data.get("name", k.character_id)
 		l.text = " %d  %s" % [k.place, who]
-		var me: bool = k == race.player
-		l.label_settings.font_color = Hl2Style.BRIGHT if me else Color(1, 1, 1, 0.75)
-		row.get_theme_stylebox("panel").bg_color = Hl2Style.BG
+		var me: bool = k == mine
+		var col := Hl2Style.BRIGHT if me else Color(1, 1, 1, 0.75)
+		var bg := Hl2Style.BG
+		# split screen: every player of this PC in its own colour, this view's on a lit row
+		var li: int = race.locals.find(k) if race.split else -1
+		if li >= 0:
+			col = LocalPlayers.color(li)
+			if me:
+				bg = Color(col.r * 0.75, col.g * 0.75, col.b * 0.75, 0.75)
+				col = Color.WHITE
+			else:
+				# (a colour reads on a darker row, over a bright sky too)
+				bg = Color(0, 0, 0, 0.55)
+				col = col.lightened(0.2)
+		l.label_settings.font_color = col
+		row.get_theme_stylebox("panel").bg_color = bg
 	for i in range(sorted.size(), standings.get_child_count()):
 		standings.get_child(i).visible = false
 
@@ -933,15 +1115,27 @@ func show_results(karts: Array) -> void:
 		var row := HBoxContainer.new()
 		var me: bool = k == race.player
 		var c := Hl2Style.BRIGHT if me else Color(1, 1, 1, 0.85)
+		var who := str(k.char_data.get("name", ""))
+		# split screen: every player of this PC in its own colour, with its number in a column
+		# of its own (the names stay in line)
+		var li: int = race.locals.find(k) if race.split else -1
+		if li >= 0:
+			c = LocalPlayers.color(li)
+		elif race.split:
+			c = Color(1, 1, 1, 0.85)
 		var a := Hl2Style.label("%d." % k.place, 24, c)
 		a.custom_minimum_size.x = 60
 		row.add_child(a)
-		var b := Hl2Style.label(k.char_data.get("name", ""), 24, c)
+		if race.split:
+			var tag := Hl2Style.label("P%d" % (li + 1) if li >= 0 else "", 24, c)
+			tag.custom_minimum_size.x = 52
+			row.add_child(tag)
+		var b := Hl2Style.label(who, 24, c)
 		b.custom_minimum_size.x = 380
 		row.add_child(b)
 		var tt: String = "%d:%05.2f" % [int(k.finish_time / 60.0), fmod(k.finish_time, 60.0)] if k.finished else "--:--.--"
 		var d := Hl2Style.label(tt, 24, c)
-		d.custom_minimum_size.x = 200
+		d.custom_minimum_size.x = 150 if race.split else 200
 		row.add_child(d)
 		if _add_shortcuts(row, k, c):
 			b.custom_minimum_size.x = 250
@@ -965,7 +1159,14 @@ func show_results(karts: Array) -> void:
 	v.add_child(gap)
 	v.add_child(PromptBar.new([["{ui_accept} SELECT"]], 16))
 	results_panel.set_meta("first", again)
-	again.grab_focus()
+	if race.split:
+		# (a player still pressing its item key, Enter on the arrows' half, must not start the next
+		# race by accident: the focus comes a moment later)
+		get_tree().create_timer(0.8).timeout.connect(func():
+			if is_instance_valid(again) and get_viewport().gui_get_focus_owner() == null:
+				again.grab_focus())
+	else:
+		again.grab_focus()
 
 
 ## On a circuit with branches: a racer's "SHORTCUTS 2/3" (branches it got through to their

@@ -2,7 +2,9 @@ extends Node3D
 ## Race scene: builds the track, eight racers, camera, HUD; runs countdown,
 ## laps, standings, finish and results. Online (Net.active) the grid comes
 ## from the server, other players' karts are proxies and the server calls
-## the start (net_begin) and the results (net_results).
+## the start (net_begin) and the results (net_results). Split screen (Game.locals, offline only):
+## two to four players of this PC each get a kart, a view (SplitView: its own camera and Hud) and
+## their own controls (LocalPlayers); `hud` is then the shared overlay (pause menu, results).
 
 signal standings_changed
 
@@ -32,6 +34,13 @@ var karts: Array[Kart] = []
 var player: Kart
 var camera: RaceCamera
 var hud: Hud
+## Split screen: on, this PC's human karts in player order and their views (SplitView). In an
+## ordinary race `split` is false and both are empty (`player` is the one human kart).
+var split := false
+var locals: Array[Kart] = []
+var views: Array[SplitView] = []
+var _split_layer: CanvasLayer
+var _rockets := {}  # split: kart -> it held accelerate right through the last count
 var racing := false
 var _leader: Kart = null  # who led at the last standings (the spectators' "lead" event)
 var finished_count := 0
@@ -82,8 +91,12 @@ func _ready() -> void:
 	if is_test_drive():
 		laps = FREE_LAPS if test_from() == "here" else (1 if test_from() == "watch" else maxi(laps, 1))
 	demo = Game.settings.get("demo", false) and not online
+	# split screen: offline races only (never the editor's test drive, the demo or a dedicated server)
+	var lp: Array = [] if online or demo or is_test_drive() or Net.dedicated or Net.active else LocalPlayers.players()
+	split = lp.size() >= 2
 	track = Track.new()
 	add_child(track)
+	track.split_views = lp.size() if split else 0
 	track.build(str(Game.race_setting("track")))
 	# a track that could not be built never reaches the karts (a null path): offline back to
 	# the menu (a test drive: to the editor), online the server hears why (Net.track_failed)
@@ -92,6 +105,9 @@ func _ready() -> void:
 		return
 	if online:
 		_spawn_net_karts()
+	elif split:
+		LocalPlayers.apply(lp)
+		_spawn_split_karts(lp)
 	else:
 		_spawn_karts()
 	_countdown = 0.0
@@ -108,16 +124,19 @@ func _ready() -> void:
 	if Net.dedicated:
 		Net.race_ready(self)
 		return
-	camera = RaceCamera.new()
-	add_child(camera)
-	camera.target = player
-	if is_test_drive():
-		camera.mode = RaceCamera.Mode.CHASE
-	camera.make_current()
-	hud = Hud.new()
-	add_child(hud)
-	hud.setup(self)
-	if DriveCard.wanted(self) and not is_test_drive():
+	if split:
+		_build_views()
+	else:
+		camera = RaceCamera.new()
+		add_child(camera)
+		camera.target = player
+		if is_test_drive():
+			camera.mode = RaceCamera.Mode.CHASE
+		camera.make_current()
+		hud = Hud.new()
+		add_child(hud)
+		hud.setup(self)
+	if DriveCard.wanted(self) and not is_test_drive() and not split:
 		drive_card = DriveCard.new()
 		add_child(drive_card)
 		drive_card.setup(self)
@@ -370,6 +389,117 @@ func _spawn_karts() -> void:
 		player = karts[-1]
 
 
+## Split screen: computer drivers at the front of the grid, this PC's players behind them in
+## player order (the last slots, as the lone player in an ordinary race), each with its own
+## PlayerController (its device's actions).
+func _spawn_split_karts(lp: Array) -> void:
+	var n := lp.size()
+	var taken := {}
+	for e in lp:
+		taken[str((e as Dictionary).get("character", ""))] = true
+	var order: Array = Game.CHARACTERS.map(func(c: Dictionary) -> String: return c["id"]).filter(
+		func(id: String) -> bool: return not taken.has(id))
+	order.shuffle()
+	var rides: Array = []
+	while rides.size() < 8:
+		var batch: Array = Game.VEHICLES.map(func(v: Dictionary) -> String: return v["id"])
+		batch.shuffle()
+		rides.append_array(batch)
+	var diff: Dictionary = Game.DIFFICULTIES[clampi(int(Game.race_setting("difficulty")), 0, 2)]
+	var bots := 8 - n
+	for i in bots:
+		var b := _add_kart(str(order[i % order.size()]), i, false, str(rides[i]))
+		b.controller = AIController.new(float(diff["ai_skill"]) * randf_range(0.93, 1.03), i * 101 + 7)
+	for i in n:
+		var e: Dictionary = lp[i]
+		var k := _add_kart(str(e.get("character", "alyx")), bots + i, true, str(e.get("vehicle", "buggy")))
+		k.controller = PlayerController.new(i, str(e.get("dev", "")))
+		locals.append(k)
+	player = locals[0]
+
+
+## Split screen: a view for each player (its camera, its Hud) under the shared overlay Hud, the
+## lines between them and, with three players, the map and the standings in the free quarter.
+func _build_views() -> void:
+	_split_layer = CanvasLayer.new()
+	_split_layer.layer = 1
+	_split_layer.name = "SplitLayer"
+	add_child(_split_layer)
+	var layout := str(Game.settings.get("split_layout", "rows"))
+	var n := locals.size()
+	for i in n:
+		var v := SplitView.new()
+		_split_layer.add_child(v)
+		v.setup(self, locals[i], i, n, layout)
+		views.append(v)
+	camera = views[0].camera
+	_split_layer.add_child(SplitView.Frame.new(self, n, layout))
+	hud = Hud.new()
+	add_child(hud)
+	hud.setup(self, Hud.Mode.OVERLAY)
+	track.apply_quality()
+
+
+## The Hud that shows a kart's own messages: its view's in split screen, the one Hud for the
+## player's kart otherwise; null for a computer driver or another player's kart online.
+func hud_of(k: Kart) -> Hud:
+	if split:
+		var i := locals.find(k)
+		return views[i].hud if i >= 0 and i < views.size() else null
+	return hud if k == player and k != null and k.is_player else null
+
+
+## The camera that follows a kart (its view's in split screen), or null.
+func camera_of(k: Kart) -> RaceCamera:
+	if split:
+		var i := locals.find(k)
+		return views[i].camera if i >= 0 and i < views.size() else null
+	return camera if camera != null and camera.target == k else null
+
+
+## Every camera of this race (one, or one a view).
+func cameras() -> Array[RaceCamera]:
+	var out: Array[RaceCamera] = []
+	if split:
+		for v in views:
+			out.append(v.camera)
+	elif camera != null:
+		out.append(camera)
+	return out
+
+
+## This PC's human karts: the split-screen players, else the player's kart (none in the demo).
+func humans() -> Array[Kart]:
+	if split:
+		return locals
+	var out: Array[Kart] = []
+	if player != null and player.is_player:
+		out.append(player)
+	return out
+
+
+## A message across every view (the countdown, GO!), or on the one Hud.
+func say_all(text: String, seconds: float) -> void:
+	if split:
+		for v in views:
+			v.hud.big_text(text, seconds)
+	elif hud:
+		hud.big_text(text, seconds)
+
+
+## A buzz for the pad of the player who drives `k` (split screen: that player's pad alone; `any`:
+## also once it has finished).
+func rumble_kart(k: Kart, weak: float, strong: float, seconds: float) -> void:
+	if split:
+		var pc := k.controller as PlayerController
+		var i := locals.find(k)
+		var dev := pc.device if pc != null else (views[i].device if i >= 0 and i < views.size() else "")
+		if LocalPlayers.is_pad(dev):
+			InputPrompts.rumble_on(LocalPlayers.pad_id(dev), weak, strong, seconds)
+	elif k == player:
+		InputPrompts.rumble(weak, strong, seconds)
+
+
 ## Lap state of a kart on its grid slot (the grid is on the main road, before the line).
 func _place_on_grid(k: Kart) -> void:
 	k.route = -1
@@ -477,8 +607,8 @@ func _physics_process(delta: float) -> void:
 		"load", "wait":
 			# behind the loading card the fly-by is shown from its end back to its start, then it
 			# holds its first shot until the intro starts
-			if camera:
-				camera.intro_t = INTRO_TIME * (1.0 - float(_warm + 1) / WARMUP_FRAMES) if _card else 0.0
+			for c in cameras():
+				c.intro_t = INTRO_TIME * (1.0 - float(_warm + 1) / WARMUP_FRAMES) if _card else 0.0
 		"intro":
 			_countdown = clock + INTRO_TIME + COUNT_TIME if shared else _countdown + delta
 			if camera and shared:
@@ -491,8 +621,8 @@ func _physics_process(delta: float) -> void:
 					or Input.is_action_just_pressed("use_item"))):
 				_phase = "count"
 				_countdown = clock + COUNT_TIME if shared else 0.0
-				if camera:
-					camera.mode = RaceCamera.Mode.CHASE
+				for c in cameras():
+					c.mode = RaceCamera.Mode.CHASE
 				Game.play_ui("res://assets/sound/npc/overwatch/radiovoice/on1.wav", -2.0)
 		"count":
 			var prev := _countdown
@@ -503,16 +633,19 @@ func _physics_process(delta: float) -> void:
 					var word: String = ["three", "two", "one"][i]
 					Game.play_ui("res://assets/sound/npc/overwatch/radiovoice/%s.wav" % word, 0.0)
 					Game.play_ui("res://assets/sound/hl1/fvox/beep.wav", -8.0)
-					if hud:
-						hud.big_text(str(3 - i), 0.9)
-					if player:
-						player.rumble(0.15, 0.0, 0.08)
+					say_all(str(3 - i), 0.9)
+					for hk in humans():
+						hk.rumble(0.15, 0.0, 0.08)
 			# rocket start: hold accelerate during the last count
 			if _countdown > 2.0 and _countdown < COUNT_TIME:
 				if Input.get_action_strength("accelerate") > 0.5 and not input_blocked:
 					_rocket_ok = _countdown > 2.75
 				else:
 					_rocket_ok = false
+				# split screen: each player's own accelerate
+				for lk in locals:
+					var pc := lk.controller as PlayerController
+					_rockets[lk] = pc != null and pc.throttle() > 0.5 and _countdown > 2.75
 			if _countdown >= COUNT_TIME:
 				_phase = "race"
 				racing = true
@@ -523,15 +656,15 @@ func _physics_process(delta: float) -> void:
 				CrowdDirector.notify(get_tree(), &"start", track.path.center[0])
 				Game.play_ui("res://assets/sound/npc/overwatch/radiovoice/off4.wav", -2.0)
 				Game.play_ui("res://assets/sound/buttons/combine_button7.wav", 0.0)
-				if hud:
-					hud.big_text("GO!", 1.0)
-				if player:
-					player.rumble(0.35, 0.35, 0.2)
+				say_all("GO!", 1.0)
+				for hk in humans():
+					hk.rumble(0.35, 0.35, 0.2)
 				for k in karts:
 					k._lap_start = 0.0
 					if k.remote:
 						continue
-					if k == player and k.is_player and _rocket_ok:
+					var rocket: bool = bool(_rockets.get(k, false)) if split else (k == player and _rocket_ok)
+					if k.is_player and rocket:
 						k.boost(1.2, 1.0)
 						k.rumble(0.5, 0.6, 0.35)
 					elif not k.is_player and randf() < 0.6:
@@ -644,13 +777,14 @@ func on_lap(k: Kart) -> void:
 		return
 	if k.lap == laps - 1:
 		CrowdDirector.notify(get_tree(), &"final_lap", k.global_position, k)
-	if k == player and hud:
+	var h := hud_of(k) if split else (hud if k == player else null)
+	if h:
 		if k.lap == laps - 1:
-			hud.big_text("FINAL LAP", 2.0)
+			h.big_text("FINAL LAP", 2.0)
 			Game.play_ui("res://assets/sound/ambient/alarms/warningbell1.wav", -4.0)
 			Game.play_ui("res://assets/sound/npc/overwatch/radiovoice/attention.wav", -2.0)
 		else:
-			hud.big_text("LAP %d/%d" % [k.lap + 1, laps], 1.5)
+			h.big_text("LAP %d/%d" % [k.lap + 1, laps], 1.5)
 			Game.play_ui("res://assets/sound/buttons/button9.wav", -4.0)
 
 
@@ -669,7 +803,9 @@ func _finish(k: Kart) -> void:
 	if k == player and test_from() == "watch":
 		_end_watch()
 		return
-	if k == player and k.is_player and camera:
+	if split and k in locals and camera:
+		_finish_local(k)
+	elif k == player and k.is_player and camera:
 		_phase = "done"
 		camera.mode = RaceCamera.Mode.ORBIT
 		var place := finished_count
@@ -684,6 +820,33 @@ func _finish(k: Kart) -> void:
 			get_tree().create_timer(6.0, false).timeout.connect(_show_results)
 	if finished_count == karts.size() and not online:
 		_show_results()
+
+
+## Split screen: one of this PC's players is over the line. Its view circles its kart with its
+## place; the race goes on for the others, and when the last of them is in the music ends and the
+## results follow, as after the lone player's finish.
+func _finish_local(k: Kart) -> void:
+	var place := finished_count
+	var cam := camera_of(k)
+	if cam:
+		cam.mode = RaceCamera.Mode.ORBIT
+	var h := hud_of(k)
+	if h:
+		h.big_text("1ST PLACE!" if place == 1 else "FINISH!  %s" % Hud.ordinal(place), 4.0)
+	var buzz := 0.6 if place == 1 else 0.4
+	rumble_kart(k, buzz, buzz, buzz)
+	Game.play_ui("res://assets/sound/friends/friend_join.wav", 0.0)
+	k.audio.say("win" if place <= 3 else "hurt", true)
+	for lk in locals:
+		if not lk.finished:
+			return
+	_phase = "done"
+	var best := 99
+	for lk in locals:
+		best = mini(best, lk.place)
+	Game.stop_music()
+	Game.play_track("hl2_song23_suitsong3" if best <= 3 else "hl2_song26", "once")
+	get_tree().create_timer(6.0, false).timeout.connect(_show_results)
 
 
 func _show_results() -> void:
@@ -713,19 +876,20 @@ func on_branch(k: Kart, b: int, done: bool) -> void:
 	# online every peer logs the passes as the kart's owner saw them (the SHORTCUTS column)
 	if online and not k.remote:
 		Net.send_event("branch", [k.net_slot, b, done])
-	if done and k == player and k.is_player and hud and br.kind in ["jump", "ledge"] \
-			and int(k._branch_fails.get(b, 0)) == 0:
-		hud.big_text("SHORTCUT!", 1.0)
+	var h := hud_of(k)
+	if done and h and br.kind in ["jump", "ledge"] and int(k._branch_fails.get(b, 0)) == 0:
+		h.big_text("SHORTCUT!", 1.0)
 		Game.play_ui("res://assets/sound/buttons/button9.wav", -6.0)
-	if done and cave and k == player and k.is_player and hud:
-		hud.big_text("OUT OF THE CAVES!", 1.4)
+	if done and cave and h:
+		h.big_text("OUT OF THE CAVES!", 1.4)
 		Game.play_ui("res://assets/sound/items/suitchargeok1.wav", -4.0)
 
 
 ## The player's kart fell into a cave (Kart._set_route): the way out lies ahead, down there.
 func on_cave(k: Kart, _b: int) -> void:
-	if k == player and k.is_player and hud and racing:
-		hud.big_text("ANTLION CAVES: DRIVE OUT!", 1.6)
+	var h := hud_of(k)
+	if h and racing:
+		h.big_text("ANTLION CAVES: DRIVE OUT!", 1.6)
 		# (the cave's own growl is in the newer content; the older has the rumble)
 		var growl := "ambient/levels/caves/dist_growl1.wav"
 		Game.play_ui("res://assets/sound/" + (growl if Game.stream(growl) else "ambient/atmosphere/cave_hit1.wav"), -6.0)
@@ -756,6 +920,7 @@ func to_menu() -> void:
 	Game.stop_music()
 	_fast_forward(false)
 	Game.test_drive = {}
+	Game.locals = []  # (a split-screen race is set up anew on the players screen)
 	if online:
 		Net.leave()
 	get_tree().change_scene_to_file(MAIN_SCENE)
@@ -920,3 +1085,5 @@ func _exit_tree() -> void:
 	if _fast:
 		Engine.time_scale = _time_scale0
 	InputPrompts.stop_rumble()
+	if split:
+		LocalPlayers.clear()

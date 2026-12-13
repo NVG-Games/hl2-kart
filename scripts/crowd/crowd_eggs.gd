@@ -446,7 +446,7 @@ func on_event(kind: StringName, pos: Vector3, a: Kart, _b: Kart, info: Variant) 
 			if h:
 				_holo_say(h, "fall")
 			if _nihilanth is Vector3 and (info == null or int(info) == Kart.Rescue.FALL) and randf() < 0.3:
-				var cam := get_viewport().get_camera_3d()
+				var cam := RaceCamera.near_to(self, pos)
 				if cam:
 					var dir := ((_nihilanth as Vector3) - cam.global_position).normalized()
 					Game.play_3d(Game.crowd_line("nihilanth", "laugh"), cam.global_position + dir * 40.0, 0.0, 1.0, 40.0)

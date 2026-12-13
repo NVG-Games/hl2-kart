@@ -105,7 +105,10 @@ static func _glint_texture() -> Texture2D:
 ## Which way, level, the scanner stands off from the kart: away from the camera that is looking
 ## (so it is seen beyond the kart, facing it and that camera), else along the kart's road.
 func _away(kp: Vector3) -> Vector3:
-	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	# (the camera that follows this kart, in a split-screen race)
+	var cam: Camera3D = RaceCamera.of(kart)
+	if cam == null and is_inside_tree():
+		cam = RaceCamera.near_to(self, kp)
 	var d := kp - cam.global_position if cam else Vector3.ZERO
 	d.y = 0.0
 	if d.length() < 0.5:

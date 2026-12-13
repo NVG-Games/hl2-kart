@@ -5,7 +5,8 @@ extends Control
 ## With a pad: B goes back, Start starts the race, and the focused track card shows its
 ## description (or why it can not be picked) without picking it. After the circuits, the MY
 ## TRACKS card (5.3) opens TrackBrowser for the own and downloaded tracks; it shows the picked
-## custom track's picture (or road outline) and name.
+## custom track's picture (or road outline) and name. SPLIT SCREEN beside START RACE opens the
+## players screen (SplitSetup) for two to four players on this PC, with the same rules and track.
 
 signal back
 signal start
@@ -27,6 +28,9 @@ var cards: Array[Button] = []
 var vehicle_cards: Array[Button] = []
 var start_button: Button
 var back_button: Button
+var split_button: Button
+## The players screen over this one (null: closed).
+var split: SplitSetup
 var laps_value: Label
 var track_desc: Label
 var track_cards: Array[Button] = []
@@ -35,6 +39,7 @@ var my_card: Button
 var browser: TrackBrowser
 var _racer := 0
 var _vehicle := 0
+var _content: Control  # everything of this screen but its shade (hidden under the players screen)
 var _preview: AudioStreamPlayer
 var _preview_tween: Tween
 
@@ -58,6 +63,7 @@ func _ready() -> void:
 	root.add_theme_constant_override("margin_top", 32)
 	root.add_theme_constant_override("margin_bottom", 30)
 	add_child(root)
+	_content = root
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 18)
 	root.add_child(col)
@@ -327,7 +333,11 @@ func _track_focus() -> void:
 			b.focus_neighbor_right = NodePath(".")
 		if i + cols >= track_cards.size():
 			b.focus_neighbor_bottom = b.get_path_to(start_button)
-	start_button.focus_neighbor_left = start_button.get_path_to(back_button)
+	# the bottom row with a pad: BACK, SPLIT SCREEN, START RACE
+	start_button.focus_neighbor_left = start_button.get_path_to(split_button)
+	split_button.focus_neighbor_right = split_button.get_path_to(start_button)
+	split_button.focus_neighbor_left = split_button.get_path_to(back_button)
+	back_button.focus_neighbor_right = back_button.get_path_to(split_button)
 	_refresh_track()
 
 
@@ -358,6 +368,7 @@ func _refresh_track() -> void:
 	for b in track_cards:
 		if start_button and (b.name == "Track_" + id or (b == my_card and CustomTracks.is_custom(id))):
 			start_button.focus_neighbor_top = start_button.get_path_to(b)
+			split_button.focus_neighbor_top = split_button.get_path_to(b)
 
 
 # ---------------------------------------------------------------- MY TRACKS (5.3)
@@ -474,22 +485,70 @@ func _buttons_row() -> Control:
 	start_button.add_theme_color_override("font_color", Color.BLACK)
 	start_button.add_theme_color_override("font_hover_color", Color.BLACK)
 	start_button.add_theme_color_override("font_focus_color", Color.BLACK)
-	start_button.pressed.connect(func(): start.emit())
+	start_button.pressed.connect(_start_alone)
+	# two to four players on this PC: the players screen, which starts the race itself
+	split_button = UiKit.button("SPLIT SCREEN", 230)
+	split_button.custom_minimum_size.y = 54
+	split_button.add_theme_font_size_override("font_size", 18)
+	split_button.tooltip_text = "Two to four players on this PC"
+	split_button.pressed.connect(open_split)
+	h.add_child(split_button)
 	h.add_child(start_button)
 	return h
 
 
+## START RACE: the ordinary race, one player (whatever the players screen set up last time).
+func _start_alone() -> void:
+	Game.locals = []
+	start.emit()
+
+
+## SPLIT SCREEN: the players screen over this one. Its START RACE starts the race (Game.locals),
+## its BACK comes back here.
+func open_split() -> void:
+	if split != null and is_instance_valid(split):
+		return
+	split = SplitSetup.new()
+	split.back.connect(_close_split)
+	split.start.connect(func(): start.emit())
+	_content.visible = false
+	add_child(split)
+
+
+## The race did not start after all (its track could not be prepared): the players screen, if it
+## is the one that started it, takes its players' READY back and waits again.
+func start_failed() -> void:
+	Game.locals = []
+	if split != null and is_instance_valid(split):
+		split.unlock()
+
+
+func _close_split() -> void:
+	if split == null:
+		return
+	Game.play_ui("res://assets/sound/ui/buttonclickrelease.wav", -6.0)
+	split.queue_free()
+	split = null
+	_content.visible = true
+	Game.locals = []
+	Game.save_settings()
+	if split_button and split_button.is_visible_in_tree():
+		split_button.grab_focus.call_deferred()
+
+
 ## START RACE takes the focus (also the safety net's, InputPrompts).
 func focus_default() -> bool:
-	if not is_visible_in_tree():
+	if not is_visible_in_tree() or (split != null and is_instance_valid(split)):
 		return false
 	start_button.grab_focus()
 	return true
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# (the browser on top has the pad and the keys)
+	# (the browser on top has the pad and the keys; so has the players screen)
 	if browser != null and is_instance_valid(browser):
+		return
+	if split != null and is_instance_valid(split):
 		return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
@@ -497,4 +556,4 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventJoypadButton and event.is_action_pressed("pause"):
 		# a pad's Start starts the race from anywhere on the screen (Esc and P stay BACK / nothing)
 		get_viewport().set_input_as_handled()
-		start.emit()
+		_start_alone()

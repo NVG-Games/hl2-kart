@@ -247,9 +247,9 @@ func _impact() -> void:
 		play(_snd["strike"], road_point(s, (_cover.x + _cover.y) * 0.5), 8.0, 40.0, _pitch["strike"])
 		for k in 4:
 			Effects.dust(get_parent(), road_point(s, lerpf(_cover.x, _cover.y, (k + 0.5) / 4.0), 0.3), 1.6)
-		var player: Kart = director.race.player if director.race else null
-		if player and player.global_position.distance_to(road_point(s, 0.0)) < 25.0:
-			for cam in get_tree().get_nodes_in_group("race_camera"):
+		# (the view of every player near it, in a split-screen race)
+		for cam in RaceCamera.views:
+			if cam.target and cam.target.global_position.distance_to(road_point(s, 0.0)) < 25.0:
 				cam.shake(0.7)
 
 

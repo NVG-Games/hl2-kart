@@ -3,6 +3,26 @@
 All notable changes to Half-Life 2: Kart. Versions follow [semantic versioning](https://semver.org):
 `MAJOR.MINOR.PATCH` (while in 0.x, MINOR is a feature release and PATCH a fix).
 
+## [Unreleased]
+
+### Added
+- Split screen: two to four players on one PC, offline. NEW RACE > SPLIT SCREEN opens the players
+  screen: a player joins by pressing its own device (Space for the keyboard's W A S D side, Enter
+  for its arrow side, the bottom face button on a gamepad) or by a click on the device's line,
+  picks a racer and a vehicle with that device and presses again when ready. Two players can
+  share one keyboard; nobody can pick a racer someone else has.
+- Each player has a view of its own with its camera, counters, item box, map, messages and
+  prompts in its own keys. Two views stand one above the other or side by side (the players
+  screen asks), three and four take a quarter of the screen each, and with three the free quarter
+  shows the map and the standings. Computer drivers fill the grid to eight karts.
+- The pause menu covers every view and lists each player's keys. A finish shows in the player's
+  own view and the results come when the last player of the PC is in. Each pad buzzes for its own
+  player, and a pad that goes away pauses the race and says whose it was.
+
+### Changed
+- A computer driver keeps pace with the player nearest to it along the road (with one player
+  nothing changes).
+
 ## [0.3.1] - 2026-11-20
 
 The track editor, fixed by hand: its buttons take every click, PAINT paints what it says, ITEMS

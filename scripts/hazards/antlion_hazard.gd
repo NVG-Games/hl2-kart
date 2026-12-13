@@ -708,9 +708,12 @@ func test_event(t0: float, sn := 900) -> Array:
 func _show(sn: int, w: Dictionary, t: float) -> void:
 	var nodes: Dictionary = w["nodes"]
 	var cam := get_viewport().get_camera_3d()
+	var views := RaceCamera.views.size() >= 2
 	for j in (w["ants"] as Array).size():
 		var a: Dictionary = w["ants"][j]
 		var spot: Vector3 = a["S"]
+		if views:
+			cam = RaceCamera.near_to(self, spot)  # split screen: the view nearest this antlion
 		var land: Vector3 = a["P"]
 		var t0 := float(w["t0"])
 		var t_dig := float(a["t_dig"])

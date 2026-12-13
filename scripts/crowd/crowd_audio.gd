@@ -121,7 +121,7 @@ func _refuse(why: String) -> bool:
 
 ## The same budget for one exact file (the n-th "pick up that can").
 func say_path(pos: Vector3, path: String, prio: int, mine := false) -> bool:
-	var cam := get_viewport().get_camera_3d()
+	var cam := RaceCamera.near_to(self, pos)
 	if cam == null or cam.global_position.distance_to(pos) > RANGE:
 		return _refuse("far")
 	var now := CrowdActor.now()
@@ -170,7 +170,7 @@ func say_path(pos: Vector3, path: String, prio: int, mine := false) -> bool:
 
 ## A sound that is not a voice (stun baton sparks) through the same budget.
 func sfx(path: String, pos: Vector3, db := -6.0) -> void:
-	var cam := get_viewport().get_camera_3d()
+	var cam := RaceCamera.near_to(self, pos)
 	if path == "" or cam == null or cam.global_position.distance_to(pos) > RANGE:
 		return
 	# under this node (gone with the crowds) but where it happens

@@ -216,9 +216,9 @@ func _blast() -> void:
 		Effects.sparks(get_parent(), _centre + up, 1.0, BLAST)
 		if _light:
 			_light.light_energy = 10.0
-		var player: Kart = director.race.player if director.race else null
-		if player and player.global_position.distance_to(_centre) < 15.0:
-			for cam in get_tree().get_nodes_in_group("race_camera"):
+		# (the view of every player near it, in a split-screen race)
+		for cam in RaceCamera.views:
+			if cam.target and cam.target.global_position.distance_to(_centre) < 15.0:
 				cam.shake(0.4)
 	blast(_centre, _reach, str(p["effect"]), float(p["push"]), float(p["lift"]))
 
@@ -232,7 +232,7 @@ func _animate(t: float, dt: float) -> void:
 		var want := 6.0 * charge * (0.7 + 0.3 * sin(t * 40.0)) if st == S.CHARGE else 0.0
 		_light.light_energy = move_toward(_light.light_energy, want, dt * 40.0)
 	var out := st == S.NOTICE or st == S.CHARGE
-	var cam := get_viewport().get_camera_3d()
+	var cam := RaceCamera.near_to(self, _centre)
 	var near := cam != null and cam.global_position.distance_to(_centre) < POSE_NEAR
 	for i in _members.size():
 		var mem: Dictionary = _members[i]

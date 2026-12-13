@@ -205,9 +205,9 @@ func _taking() -> bool:
 
 ## For the kart the camera follows, the screen flashes (RaceCamera.photo_flash).
 func _flash() -> void:
-	var cam = kart.race.get("camera") if kart.race else null
-	if cam is RaceCamera and (cam as RaceCamera).target == kart:
-		(cam as RaceCamera).photo_flash(_flash_color())
+	var cam := RaceCamera.of(kart)
+	if cam:
+		cam.photo_flash(_flash_color())
 
 
 ## Plays the first of `lists` this install has (sounds) at `pos`, or on this rescuer as it moves

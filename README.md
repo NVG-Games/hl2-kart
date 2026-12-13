@@ -143,6 +143,7 @@ engine sound.
 
 ## Features
 
+- **Split screen** for two to four players on one PC: two on one keyboard, or a gamepad each.
 - **Items** from HL2 supply crates, fourteen of them: a homing manhack, a rollermine, an
   explosive barrel, a HEV battery boost, the gravity gun (it pulls the kart ahead back over
   you), the Citadel's supercharged gravity gun (it blasts the karts in front sky-high), a
@@ -257,6 +258,30 @@ changed in Options → Keyboard & mouse and Options → Controller, which draws 
 button's action and has ready-made layouts.
 
 <p align="center"><img src="docs/media/controller.jpg" width="720" alt="Options, Controller: a large Xbox pad picture with every button's action, layouts and vibration"></p>
+
+### Split screen
+
+Two to four players race on one PC: **New race → Split screen**. Each player joins by pressing
+its own device, picks a racer and a vehicle with it and presses again when ready. Two players can
+share one keyboard, and any gamepad plugged in is one more player.
+
+| Action | Keyboard, left side | Keyboard, right side | Gamepad |
+|---|---|---|---|
+| Join, ready | Space | Enter | A |
+| Throttle / brake | W / S | ↑ / ↓ | as in the table above |
+| Steer | A / D | ← / → | |
+| Jump and drift | left Shift / Space | right Shift / Num 0 | |
+| Use item | E / left Ctrl | Enter / right Ctrl | |
+| Look back | Q | Delete / Num 1 | |
+| Call for help | R | Backspace | |
+
+Two players see their views one above the other or side by side (the players screen asks);
+three and four get a quarter of the screen each. Computer drivers fill the grid to eight karts.
+The pause menu lists every player's keys.
+
+<p align="center"><img src="docs/media/split_players.jpg" width="720" alt="The players screen: player 1 on W A S D, player 2 on the arrows, player 3 on a gamepad, each with a racer, a vehicle and its own keys"></p>
+
+<p align="center"><img src="docs/media/split.jpg" width="720" alt="Split screen for two: Alyx above in a scout car, Gordon below in a muscle car, each with its own position, lap, map and speed"></p>
 
 <a id="track-editor"></a>
 ## Track editor

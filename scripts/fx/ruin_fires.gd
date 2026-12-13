@@ -105,6 +105,13 @@ func _process(delta: float) -> void:
 ## Shows (and runs) only the fires and columns of smoke within their range of the camera.
 func _cull() -> void:
 	var cam := get_viewport().get_camera_3d()
+	if RaceCamera.views.size() >= 2:
+		# split screen: in range of any player's view
+		for k in _fires.size():
+			_show(_fires[k], _seen(_fire_at[k], FLAME_RANGE))
+		for k in _smokes.size():
+			_show(_smokes[k], _seen(_smoke_at[k], _smoke_reach[k]))
+		return
 	if cam == null:
 		return
 	var at := cam.global_position
@@ -112,6 +119,14 @@ func _cull() -> void:
 		_show(_fires[k], at.distance_squared_to(_fire_at[k]) < FLAME_RANGE * FLAME_RANGE)
 	for k in _smokes.size():
 		_show(_smokes[k], at.distance_squared_to(_smoke_at[k]) < _smoke_reach[k] * _smoke_reach[k])
+
+
+## A race camera is within `reach` of `pos`.
+static func _seen(pos: Vector3, reach: float) -> bool:
+	for c in RaceCamera.views:
+		if c.global_position.distance_squared_to(pos) < reach * reach:
+			return true
+	return false
 
 
 static func _show(n: Node3D, on: bool) -> void:

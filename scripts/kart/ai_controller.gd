@@ -579,11 +579,17 @@ func _dodge(k: Kart, delta: float) -> void:
 		lane = lerpf(lane, _lane_target, minf(1.0, delta * 4.0))
 
 
+## The player this driver keeps pace with: the one nearest along the road (the players of a
+## split-screen race each have their pack; an ordinary race has one player).
 func _player(k: Kart) -> Kart:
+	var best: Kart = null
+	var gap := INF
 	for n in k.get_tree().get_nodes_in_group("karts"):
-		if (n as Kart).is_player:
-			return n
-	return null
+		var o := n as Kart
+		if o.is_player and absf(o.total_progress - k.total_progress) < gap:
+			gap = absf(o.total_progress - k.total_progress)
+			best = o
+	return best
 
 
 func _want_item(k: Kart, delta: float) -> bool:

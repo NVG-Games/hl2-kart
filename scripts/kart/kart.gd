@@ -730,9 +730,14 @@ func boost(seconds: float, power := 1.0) -> void:
 
 
 ## A buzz on the player's pad (InputPrompts.rumble) when this is the local player's own kart,
-## still racing; bots, other players' karts and a kart past the line feel nothing.
+## still racing; bots, other players' karts and a kart past the line feel nothing. In a
+## split-screen race each player's kart buzzes that player's own pad (Race.rumble_kart).
 func rumble(weak: float, strong: float, seconds: float) -> void:
-	if is_player and not remote and not finished and race and race.get("player") == self:
+	if not is_player or remote or finished or race == null:
+		return
+	if race.get("split") == true:
+		race.rumble_kart(self, weak, strong, seconds)
+	elif race.get("player") == self:
 		InputPrompts.rumble(weak, strong, seconds)
 
 
@@ -929,8 +934,10 @@ func start_respawn(mode := Rescue.SCAN, liq := Vector2(-1e9, 0.0)) -> void:
 			Effects.splash(get_parent(), at, int(liq.y), _sink_vel.length())
 			# bubbles boil up where it settles
 			Effects.bubbles(get_parent(), at + _sink_glide, int(liq.y), SINK_T)
-			if is_player and race and race.get("hud"):
-				race.hud.liquid_flash(int(liq.y))
+			# (the Hud of this kart's own view in a split-screen race)
+			var own_hud = race.hud_of(self) if race and race.has_method("hud_of") else (race.get("hud") if race else null)
+			if is_player and own_hud:
+				own_hud.liquid_flash(int(liq.y))
 			rumble(0.3, 0.4, 0.3)
 		Rescue.FALL:
 			fall_floor = geo().center[route_index].y
