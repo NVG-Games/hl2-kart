@@ -56,5 +56,5 @@ func _exit_tree() -> void:
 
 
 func _refresh(id: String) -> void:
-	title.text = "♪  " + (Game.music_title(id) if id != "" else "Soundtrack")
+	title.text = "♪  " + (Game.music_title(id) if id != "" else Lang.t("Soundtrack"))
 	pause_b.text = "▶" if Game.music.stream_paused else "❚❚"

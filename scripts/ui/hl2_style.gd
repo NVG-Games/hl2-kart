@@ -9,9 +9,19 @@ const BG := Color8(0, 0, 0, 76)
 const DAMAGED := Color8(180, 0, 0, 230)
 const UNIT := 900.0 / 480.0  # HUD layout units (640x480) -> our 1600x900 canvas
 
+## The text font's names, in the order they are tried: Verdana is the font of HL2's own menus
+## (Windows and macOS have it), DejaVu Sans is what most of Linux has in its place; a machine with
+## none of them gets Godot's own font, which is narrower than both. Verdana and DejaVu Sans are
+## not equally wide: a screen must fit with either (see FONT_ENV).
+const TEXT_FONTS := ["Verdana", "Tahoma", "DejaVu Sans"]
+## HL2KART_UI_FONT=<regular.ttf>;<bold.ttf> draws the text with those two files instead of the
+## system's font, and HL2KART_UI_FONT=none as on a machine that has none of TEXT_FONTS (Godot's own
+## font is used then). The checks lay a screen out on Windows the way Linux lays it out with them.
+const FONT_ENV := "HL2KART_UI_FONT"
+
 static var _numbers: FontFile
-static var _verdana: SystemFont
-static var _verdana_bold: SystemFont
+static var _text: Font
+static var _text_bold: Font
 
 
 static func numbers_font() -> Font:
@@ -21,16 +31,30 @@ static func numbers_font() -> Font:
 
 
 static func text_font(bold := true) -> Font:
-	if bold:
-		if _verdana_bold == null:
-			_verdana_bold = SystemFont.new()
-			_verdana_bold.font_names = PackedStringArray(["Verdana", "Tahoma", "DejaVu Sans"])
-			_verdana_bold.font_weight = 700
-		return _verdana_bold
-	if _verdana == null:
-		_verdana = SystemFont.new()
-		_verdana.font_names = PackedStringArray(["Verdana", "Tahoma", "DejaVu Sans"])
-	return _verdana
+	if _text == null:
+		var asked := OS.get_environment(FONT_ENV)
+		var files := asked.split(";", false)
+		var names := PackedStringArray() if asked == "none" else PackedStringArray(TEXT_FONTS)
+		_text = _text_face(files[0] if files.size() == 2 else "", names, 400)
+		_text_bold = _text_face(files[1] if files.size() == 2 else "", names, 700)
+	return _text_bold if bold else _text
+
+
+static func _text_face(file: String, names: PackedStringArray, weight: int) -> Font:
+	var sf := SystemFont.new()
+	sf.font_names = names
+	sf.font_weight = weight
+	if file != "":
+		var ff := FontFile.new()
+		if ff.load_dynamic_font(file) == OK:
+			# (a font made from a file places its letters on whole pixels, a system font on parts of
+			# one: with the system font's settings the file's text is exactly as wide as the system's)
+			for p in ["antialiasing", "hinting", "subpixel_positioning", "force_autohinter", "oversampling",
+					"disable_embedded_bitmaps", "keep_rounding_remainders", "allow_system_fallback"]:
+				ff.set(p, sf.get(p))
+			return ff
+		push_warning("%s: cannot read the font %s" % [FONT_ENV, file])
+	return sf
 
 
 static func panel_style(bg := BG, radius := 8) -> StyleBoxFlat:

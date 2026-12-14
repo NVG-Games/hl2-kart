@@ -25,10 +25,16 @@ var _pid := -1
 var _status_path := ""
 var _log_path := ""
 var _poll := 0.0
+## Set before the screen enters the tree: it is only built, nothing is looked for and nothing
+## starts (the tests show each of its states that way: tests/lang_test.gd).
+var preview := false
 
 
 func _ready() -> void:
 	if Net.headless_role():
+		return
+	if preview:
+		_build_ui()
 		return
 	if Game.content_ready():
 		get_tree().change_scene_to_file.call_deferred("res://scenes/main.tscn")

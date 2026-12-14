@@ -1496,6 +1496,8 @@ msgid "CHOOSE YOUR VEHICLE"
 msgstr "ВЫБЕРИТЕ МАШИНУ"
 
 # scripts/ui/server_browser.gd
+msgid "192.168.1.5  or  my.server.net:27015"
+msgstr "192.168.1.5  или  my.server.net:27015"
 msgid "INTERNET"
 msgstr "ИНТЕРНЕТ"
 msgid "FAVORITES"

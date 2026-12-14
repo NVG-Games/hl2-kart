@@ -22,6 +22,13 @@ const PREVIEW_SOUNDS := {
 }
 const TRACK_CARD := Vector2(140, 86)  # a track's picture card (two rows of them fit a 900-pixel-high window)
 const TRACK_COLUMNS := 4  # the most track cards in a row
+## The gap between the screen's rows and its top and bottom margins, as designed, and the least
+## each may become (_fit_gaps()).
+const GAP := 18
+const GAP_MIN := 8
+const MARGIN_TOP := 32
+const MARGIN_BOTTOM := 30
+const MARGIN_MIN := 14
 
 var showroom: Showroom
 var name_label: Label
@@ -45,6 +52,7 @@ var _vehicle := 0
 ## This is the BATTLE screen: arenas and a battle's rules in place of tracks and laps.
 var battle := false
 var _content: Control  # everything of this screen but its shade (hidden under the players screen)
+var _col: VBoxContainer  # its rows: the title, the pickers, the rules, the buttons
 var _preview: AudioStreamPlayer
 var _preview_tween: Tween
 
@@ -70,13 +78,14 @@ func _ready() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right"]:
 		root.add_theme_constant_override("margin_" + side, 56)
-	root.add_theme_constant_override("margin_top", 32)
-	root.add_theme_constant_override("margin_bottom", 30)
+	root.add_theme_constant_override("margin_top", MARGIN_TOP)
+	root.add_theme_constant_override("margin_bottom", MARGIN_BOTTOM)
 	add_child(root)
 	_content = root
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 18)
+	col.add_theme_constant_override("separation", GAP)
 	root.add_child(col)
+	_col = col
 	col.add_child(UiKit.label("BATTLE" if battle else "NEW RACE", 34, Color.WHITE, true))
 	var main := HBoxContainer.new()
 	main.add_theme_constant_override("separation", 30)
@@ -92,6 +101,44 @@ func _ready() -> void:
 	cards[_racer].button_pressed = true
 	vehicle_cards[_vehicle].button_pressed = true
 	_refresh()
+	col.minimum_size_changed.connect(_fit_gaps)
+	resized.connect(_fit_gaps)
+	_fit_gaps.call_deferred()
+
+
+## The rows are as tall as their text, and a font taller than Verdana makes them need more height
+## than a 16:9 window has (a Linux without Verdana draws the text with DejaVu Sans, or with Godot's
+## own font, whose lines are an eighth taller). The gaps between the rows, then the top and bottom
+## margins, give up just what is missing, never below GAP_MIN and MARGIN_MIN. Where the rows fit
+## (Verdana) nothing changes.
+func _fit_gaps() -> void:
+	if _col == null or not is_inside_tree():
+		return
+	var gaps := -1
+	for c in _col.get_children():
+		if c is Control and (c as Control).visible:
+			gaps += 1
+	if gaps < 1:
+		return
+	# (the rows' own height: the column's least height without its gaps)
+	var rows := _col.get_combined_minimum_size().y - _col.get_theme_constant("separation") * gaps
+	var over := rows + GAP * gaps + MARGIN_TOP + MARGIN_BOTTOM - size.y
+	var gap := GAP
+	var top := MARGIN_TOP
+	var bottom := MARGIN_BOTTOM
+	if over > 0.0:
+		gap = maxi(GAP_MIN, GAP - ceili(over / gaps))
+		over -= (GAP - gap) * gaps
+	if over > 0.0:
+		top = maxi(MARGIN_MIN, MARGIN_TOP - ceili(over * 0.5))
+		over -= MARGIN_TOP - top
+		bottom = maxi(MARGIN_MIN, MARGIN_BOTTOM - ceili(over))
+	if gap != _col.get_theme_constant("separation"):
+		_col.add_theme_constant_override("separation", gap)
+	if top != _content.get_theme_constant("margin_top"):
+		_content.add_theme_constant_override("margin_top", top)
+	if bottom != _content.get_theme_constant("margin_bottom"):
+		_content.add_theme_constant_override("margin_bottom", bottom)
 
 
 func _index_of(list: Array, id: String) -> int:

@@ -95,6 +95,8 @@ class Runner:
 		await get_tree().process_frame
 		_saved = Game.settings.duplicate(true)
 		Game.settings["tutorial_seen"] = true
+		# (whatever an earlier test left in the tests' settings file: the race part reads the card)
+		Game.settings["controls_card"] = true
 		# no network beyond the LAN scan: the browser's other lists stay empty
 		Game.settings["master_server"] = ""
 		Game.settings["favorites"] = []

@@ -37,44 +37,55 @@ jobs:
           mv "Godot_v${GODOT}_linux.x86_64" godot
 
       - name: Scripts compile
+        id: compile
         run: |
           ./godot --headless --path . --import > /dev/null 2>&1 || true
           ./godot --headless --path . res://tests/check_scripts.tscn
 
       - name: Gamepad layer
+        # each check from here on runs even when one before it failed (the scripts must compile,
+        # or every one of them would sit idle to its timeout): one push shows all of them
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: ./godot --headless --path . res://tests/gamepad_test.tscn
 
       - name: Level files and the compiler
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         # a parse error leaves Godot idle: the timeout ends the step
         timeout-minutes: 4
         run: ./godot --headless --path . res://tests/level_test.tscn -- ci
 
       - name: Track editor
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         # a parse error leaves Godot idle: the timeout ends the step
         timeout-minutes: 5
         run: ./godot --headless --path . res://tests/editor_test.tscn -- ci
 
       - name: Custom tracks online
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         # a parse error leaves Godot idle: the timeout ends the step
         timeout-minutes: 4
         run: ./godot --headless --path . res://tests/net_track_test.tscn -- unit
 
       - name: Split screen
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         # a parse error leaves Godot idle: the timeout ends the step
         timeout-minutes: 3
         run: ./godot --headless --path . res://tests/split_test.tscn -- ci
 
       - name: Slipstream, tricks, replay, photo mode
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         # a parse error leaves Godot idle: the timeout ends the step
         timeout-minutes: 3
         run: ./godot --headless --path . res://tests/juice_test.tscn -- ci
 
       - name: Battle mode
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         # a parse error leaves Godot idle: the timeout ends the step
         timeout-minutes: 3
         run: ./godot --headless --path . res://tests/battle_test.tscn -- ci
 
       - name: Languages
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         # a parse error leaves Godot idle: the timeout ends the step
         timeout-minutes: 3
         run: ./godot --headless --path . res://tests/lang_test.tscn -- ci

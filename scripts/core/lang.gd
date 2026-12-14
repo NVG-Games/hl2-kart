@@ -35,7 +35,9 @@ static func setup(setting: String) -> void:
 		c.read(FILES[lang])
 		_catalogs[lang] = c
 		TranslationServer.add_translation(c)
-	apply(setting)
+	# the tests read the screens' English text: under them the game starts in English whatever this
+	# machine's settings and system say (a test that wants a language applies it itself)
+	apply("en" if under_test() else setting)
 
 
 ## The game is closing: the languages' texts leave the engine's translation list while the scripts
@@ -51,12 +53,18 @@ static func shutdown() -> void:
 static func wanted(setting: String) -> String:
 	if setting == "en" or FILES.has(setting):
 		return setting
-	# the tests read the screens' English text: under them "auto" is English whatever the system speaks
-	for a in OS.get_cmdline_args():
-		if a.begins_with("res://tests/"):
-			return "en"
+	if under_test():
+		return "en"
 	var system := OS.get_locale_language()
 	return system if FILES.has(system) else "en"
+
+
+## The game was started on one of the test scenes (res://tests/... on the command line).
+static func under_test() -> bool:
+	for a in OS.get_cmdline_args():
+		if a.begins_with("res://tests/"):
+			return true
+	return false
 
 
 static func apply(setting: String) -> void:

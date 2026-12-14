@@ -9,6 +9,11 @@ extends Node
 ## With a language as the third argument ("ru") the screens are built in it: Russian runs longer
 ## than English, so each language is checked for fit, and the text a screen still shows in English
 ## is listed at the end (UNTRANSLATED: no entry in locale/<language>.po; not counted as a problem).
+## The font matters as much as the language: Windows draws the text with Verdana, most of Linux
+## with DejaVu Sans, and the two are not equally wide. With the environment variable
+## HL2KART_UI_FONT=<DejaVuSans.ttf>;<DejaVuSans-Bold.ttf> (Hl2Style.FONT_ENV) the screens are laid
+## out on Windows exactly as Linux lays them out, and with HL2KART_UI_FONT=none as a machine that
+## has neither font does (1280x800 is the Steam Deck's screen).
 ## usage: godot --path . --resolution 1600x900 res://tests/ui_fit.tscn -- <out_prefix> [WxH] [language]
 
 
@@ -98,7 +103,8 @@ class Runner:
 			if ctl.tooltip_text != "":
 				texts.append(ctl.tooltip_text)
 			for t: String in texts:
-				if t == "" or untranslated.has(t) or tr(t) != t:
+				# (the now-playing line is a song's own title)
+				if t == "" or untranslated.has(t) or tr(t) != t or t.begins_with("♪"):
 					continue
 				var rest := t
 				for k: String in KEEP:

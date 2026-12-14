@@ -225,14 +225,23 @@ static func plain(text: String) -> String:
 	return out
 
 
-## The editor's Button stylebox of a state with 6 px sides (the action grid's narrow cells), cached.
-static func _compact(state: String) -> StyleBox:
-	if not _styles.has(state):
-		var sb := theme().get_stylebox(state, "Button").duplicate() as StyleBox
-		sb.content_margin_left = 6
-		sb.content_margin_right = 6
-		_styles[state] = sb
-	return _styles[state]
+## A button type's stylebox of a state with `sides` px left and right of the text instead of the
+## theme's 8 (the action grid's narrow cells, the paint layers' row), cached.
+static func compact(state: String, type := "Button", sides := 6) -> StyleBox:
+	var key := "%s/%s/%d" % [type, state, sides]
+	if not _styles.has(key):
+		var sb := theme().get_stylebox(state, type).duplicate() as StyleBox
+		sb.content_margin_left = sides
+		sb.content_margin_right = sides
+		_styles[key] = sb
+	return _styles[key]
+
+
+## Gives a button of `type` compact() sides in every state the type has a stylebox for.
+static func narrow(b: Button, type := "Button", sides := 6) -> void:
+	for st in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+		if theme().has_stylebox(st, type):
+			b.add_theme_stylebox_override(st, compact(st, type, sides))
 
 
 ## A button type's icon tints: idle, under the mouse, pressed (or on), pressed under the mouse.
@@ -509,7 +518,7 @@ static func actions(entries: Array, cols := 2) -> GridContainer:
 		b.add_theme_font_size_override("font_size", FONT_SMALL)
 		b.add_theme_constant_override("h_separation", 5)
 		for st in ["normal", "hover", "pressed", "disabled", "focus"]:
-			b.add_theme_stylebox_override(st, _compact(st))
+			b.add_theme_stylebox_override(st, compact(st))
 		b.clip_text = true
 		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.custom_minimum_size.x = 60

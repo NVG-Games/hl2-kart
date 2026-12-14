@@ -6,13 +6,20 @@ extends Node
 ##  - the Russian file itself: it is read, no entry asks for a piece its English does not have, the
 ##    texts the game is known by are there;
 ##  - Controls: what a Label, a Button and a prompt line show follows the language, there and back;
+##  - the first-start screen (the first thing a new player sees) in English and in Russian, in each
+##    of its states: the games found, every step of the build with the message tools/setup_assets.py
+##    sends for it, a failure, a game missing, no Python. It fits, and in Russian nothing is left
+##    in English;
 ##  - with the built content: a race and a battle in Russian. Every text on the Hud, the pause menu
 ##    and the results has an entry (nothing left in English), and fits its box;
 ##  - OPTIONS > GAME > Language by real clicks: РУССКИЙ turns the menu Russian at once, ENGLISH back.
+## Linux draws the text with DejaVu Sans, which is not as wide as Windows' Verdana: to see a screen
+## fit as Linux lays it out, run this on Windows with HL2KART_UI_FONT=<DejaVuSans.ttf>;<DejaVuSans-Bold.ttf>
+## (Hl2Style.FONT_ENV).
 ## Prints each failure and a total; exits 1 on any failure.
 ## usage: godot --headless --path . res://tests/lang_test.tscn [-- ci] [-- shots <dir>]
-##   ci: without the built content (the first three parts). shots <dir>: run in a window and save
-##   pictures of the race's screens in Russian there.
+##   ci: without the built content (the first four parts). shots <dir>: run in a window and save
+##   pictures of the first-start screen and of the race's screens in Russian there.
 
 func _ready() -> void:
 	var r := Runner.new()
@@ -24,8 +31,9 @@ class Runner:
 	extends Node
 
 	const RACE := "res://scenes/race.tscn"
+	const Layout := preload("res://tests/editor/case_layout.gd")
 	## Text that stays as it is in every language.
-	const KEEP := ["HALF-LIFE", "KART", "CT17", "G-Man", "G-MAN", "Crossfire", "CROSSFIRE", "LAN", "UDP", "OK", "HUD", "MPH", "AUX", "ENGLISH",
+	const KEEP := ["HALF-LIFE", "Half-Life", "KART", "CT17", "G-Man", "G-MAN", "Crossfire", "CROSSFIRE", "LAN", "UDP", "OK", "HUD", "MPH", "AUX", "ENGLISH",
 		"TAB", "ENTER", "ESC", "SHIFT", "CTRL", "SPACE", "W A S D"]
 
 	var failures := 0
@@ -89,12 +97,17 @@ class Runner:
 		if DisplayServer.get_name() == "headless":
 			get_tree().root.size = Vector2i(1280, 720)
 		await _frames(2)
+		# (Linux has no Verdana: the log says which font the text was laid out with)
+		print("  the interface's font here: %s" % Hl2Style.text_font(false).get_font_name())
+		check(Lang.under_test() and Lang.current() == "en",
+			"under a test the game starts in English whatever this machine's settings say (language: %s)" % str(Game.settings.get("language", "auto")))
 		for key in ["language", "tutorial_seen", "track", "laps", "controls_card", "difficulty", "music_volume", "character",
 				"vehicle", "demo", "arena", "battle_time", "battle_frags", "finish_replay"]:
 			_saved[key] = Game.settings.get(key)
 		_lookup()
 		_file()
 		await _controls()
+		await _first_start()
 		if ci:
 			print("  ci: without the built content")
 		elif not Game.track_installed("city17_circuit"):
@@ -109,6 +122,10 @@ class Runner:
 				Game.settings.erase(key)
 			else:
 				Game.settings[key] = _saved[key]
+		# (the click on a language wrote the tests' settings file with this test's race in it: the
+		# next test must find what was there before, the HOW TO DRIVE card and the music included)
+		if not ci:
+			Game.save_settings()
 		Lang.apply("en")
 		Game.mode = "race"
 		Game.stop_music()
@@ -221,6 +238,80 @@ class Runner:
 		check(is_equal_approx(typed.get_minimum_size().x, typed_wide), "a Control marked as typed text is never touched")
 		box.queue_free()
 		await _frames(1)
+
+	# ---------------------------------------------------------------- the first-start screen
+
+	## The messages tools/setup_assets.py sends for its steps (LABELS there).
+	func _setup_labels() -> Array:
+		var src := FileAccess.get_file_as_string("res://tools/setup_assets.py")
+		var from := src.find("LABELS = {")
+		var to := src.find("}", from)
+		var out := []
+		if from >= 0 and to > from:
+			for m in RegEx.create_from_string("\"\\w+\":\\s*\"([^\"]+)\"").search_all(src.substr(from, to - from)):
+				out.append(m.get_string(1))
+		return out
+
+	## What is wrong with the screen as it stands, added to `bad`: ui_fit's rule (outside the window,
+	## squeezed), a label cut, and in another language a text left in English.
+	func _boot_state(boot: Control, lang: String, state: String, bad: Array) -> void:
+		await _frames(3)
+		for p: String in Layout.problems(boot, get_viewport().get_visible_rect()):
+			bad.append("%s: %s" % [state, p])
+		for c: String in _cut(boot):
+			bad.append("%s: cut %s" % [state, c])
+		if lang != "en":
+			for t: String in _leftovers(boot):
+				# (a found game's line is its folder: this machine's own words)
+				if not t.begins_with("✔"):
+					bad.append("%s: in English: %s" % [state, t.left(60)])
+		await _shot("boot_%s_%s" % [lang, state.replace(" ", "_")])
+
+	func _first_start() -> void:
+		print("-- the first-start screen")
+		var labels := _setup_labels()
+		check(labels.size() >= 6, "the build's step messages are read from tools/setup_assets.py (%d)" % labels.size())
+		for lang: String in ["en", "ru"]:
+			Lang.apply(lang)
+			var boot: Control = load("res://scripts/ui/boot.gd").new()
+			boot.preview = true
+			add_child(boot)
+			var bad := []
+			# both games found: the build is about to start
+			boot._python = "python"
+			boot._paths = {"hl2": "C:/Program Files (x86)/Steam/steamapps/common/Half-Life 2",
+				"hl1": "C:/Program Files (x86)/Steam/steamapps/common/Half-Life", "hl2_ok": true, "hl1_ok": true}
+			boot._refresh()
+			boot._status.text = "Found Half-Life 2 and Half-Life. Building starts in a moment..."
+			await _boot_state(boot, lang, "found", bad)
+			# the build: every step's message
+			boot._build.disabled = true
+			boot._bar.visible = true
+			for i in labels.size():
+				boot._bar.value = float(i + 1) / labels.size()
+				boot._status.text = "Step %d of %d:  %s..." % [i + 1, labels.size(), labels[i]]
+				await _boot_state(boot, lang, "step %d" % (i + 1), bad)
+			boot._status.text = "Done. Starting the game..."
+			await _boot_state(boot, lang, "done", bad)
+			# it failed
+			boot._fail("The setup stopped before finishing.")
+			await _boot_state(boot, lang, "failed", bad)
+			# a game is missing
+			boot._error.text = ""
+			boot._log_button.visible = false
+			boot._paths["hl1"] = ""
+			boot._paths["hl1_ok"] = false
+			boot._refresh()
+			await _boot_state(boot, lang, "a game missing", bad)
+			# no Python
+			boot._python = ""
+			boot._detect()
+			await _boot_state(boot, lang, "no python", bad)
+			check(bad.is_empty(), "%s: every state of it fits%s (%d: %s)" % [lang, "" if lang == "en" else ", nothing is left in English",
+				bad.size(), str(bad.slice(0, 6))])
+			boot.queue_free()
+			await _frames(2)
+		Lang.apply("en")
 
 	# ---------------------------------------------------------------- OPTIONS > GAME > Language
 

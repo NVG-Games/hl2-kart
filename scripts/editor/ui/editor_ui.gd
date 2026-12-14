@@ -539,6 +539,9 @@ func _build() -> void:
 	right = PanelContainer.new()
 	right.name = "Right"
 	right.mouse_filter = Control.MOUSE_FILTER_STOP
+	# (a line wider than the column, in a font or a language nobody tried, widens it into the free
+	# area: never past the window's edge, where its end could not be reached)
+	right.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	add_child(right)
 	_place(right, 1, 0, 1, 1, -vs.y, TrackEditor.BAR_TOP, 0, -TrackEditor.BAR_BOTTOM)
 	var rv := VBoxContainer.new()

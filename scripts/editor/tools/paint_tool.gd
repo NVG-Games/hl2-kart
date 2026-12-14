@@ -8,6 +8,8 @@ extends EditorTool
 ## A stroke writes the document's splat live and becomes one undo step at its end. P16.
 
 const LAYER_NAMES := ["BASE", "DIRT", "ROCK", "PAVE", "SAND"]
+## Room left and right of a layer button's name, px (_layer_row()).
+const LAYER_SIDES := 4
 const LAYER_KEYS := ["base", "dirt", "rock", "pave", "sand"]
 const BRUSH_COLOR := Color(0.55, 0.85, 1.0)
 
@@ -80,6 +82,9 @@ func options(box: VBoxContainer) -> void:
 
 
 ## The five layers as toggles showing the texture each paints (BASE erases the other four).
+## Five names side by side are the widest line of the whole column: the buttons have narrow sides
+## (LAYER_SIDES), so the names fit it in every language and in a wider font than Verdana (Linux
+## draws the text with DejaVu Sans).
 func _layer_row() -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 3)
@@ -91,6 +96,7 @@ func _layer_row() -> HBoxContainer:
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.theme_type_variation = "EdToggle"
+		EditorKit.narrow(b, "EdToggle", LAYER_SIDES)
 		# a swatch is a picture: never tinted (the pressed style darkens icons for the orange)
 		for c in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color"]:
 			b.add_theme_color_override(c, Color.WHITE)

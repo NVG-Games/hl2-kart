@@ -108,6 +108,19 @@ func _tools(t: Node, ed: TrackEditor) -> void:
 		t.check(cut.is_empty(), "%s inspector of %s: no text is cut (%d: %s)" % [pair[0], ed.kind_of(pair[1]), cut.size(), str(cut.slice(0, 6))])
 	ed.selection.clear()
 	ed.set_tool("select")
+	# a line wider than the column (a font or a language nobody tried): the column widens into the
+	# free area, never past the window's edge
+	var wide := Control.new()
+	wide.custom_minimum_size = Vector2(430, 4)
+	ui.options_box.add_child(wide)
+	await t.frames(3)
+	var grown := ui.right.get_global_rect()
+	var vr := ed.get_viewport().get_visible_rect()
+	t.check(grown.size.x >= 430.0 and grown.end.x <= vr.end.x + 0.5, "a line wider than the column widens it inward (%s in %s)" % [str(grown), str(vr)])
+	ui.options_box.remove_child(wide)
+	wide.free()
+	await t.frames(3)
+	t.check(is_equal_approx(ui.right.get_global_rect().size.x, 380.0), "and without it the column is 380 wide again (%s)" % str(ui.right.get_global_rect()))
 	root.size = size0
 	await t.frames(2)
 

@@ -69,7 +69,9 @@ All notable changes to Half-Life 2: Kart. Versions follow [semantic versioning](
 - `tools/l10n_extract.py` lists the scripts' text, and with `--missing locale/ru.po` what has no
   entry yet; `tests/ui_fit.tscn -- <out> <size> ru` checks that every menu screen fits in Russian
   and lists what it still shows in English; `tests/lang_test.tscn` does the same for a race and a
-  battle, and the editor's case `case_lang` for every tool of the track editor.
+  battle and for the first-start screen in each of its states (the games found, every step of
+  the build with the message the setup sends for it, a failure, a game missing, no Python), and
+  the editor's case `case_lang` for every tool of the track editor.
 - Linux and the Steam Deck: `Play HL2 Kart.sh` starts the game, the release workflow builds
   `HL2Kart-v…-linux.tar.gz` with Godot's Linux build and a Python of its own
   (`tools/package_release.py --platform linux`), and a workflow builds that download and tries it.
@@ -77,6 +79,18 @@ All notable changes to Half-Life 2: Kart. Versions follow [semantic versioning](
   a Deck's SD card) and open the two games' files whatever the case of their names
   (`steam_paths.game_path`). A Steam Deck starts with the whole screen, MEDIUM graphics and FEW
   spectators, and the prompts show its own buttons. Not played on a real Linux PC or a Deck yet.
+- The interface's text is Verdana where the system has it (Windows, macOS) and DejaVu Sans where
+  it does not (most of Linux). The two are not equally wide, so every screen is checked with
+  both: the checks on GitHub run on Linux, and on Windows the environment variable
+  `HL2KART_UI_FONT=<DejaVuSans.ttf>;<DejaVuSans-Bold.ttf>` lays the screens out exactly as Linux
+  does (`HL2KART_UI_FONT=none`: as a machine with neither font, which uses Godot's own). The
+  track editor's right column widens into the free area if a line is ever wider than it, never
+  past the window's edge, and the NEW RACE and BATTLE screens give up some of the gaps between
+  their rows when a taller font needs the height (Godot's own font on a 16:9 window; with
+  Verdana and DejaVu Sans nothing moves).
+- On GitHub every check runs even when one before it failed, so one push shows all of them.
+- Under a test scene the game starts in English whatever language this machine's settings name
+  (the tests read the screens' English text; one that wants Russian switches to it itself).
 - `tools/check_paths.py` (in the checks: Steam library lists, paths whatever their case) and
   `tools/check_case.py` (on a built copy: every file name the scripts and the built data ask for
   is spelled as the disk has it, which is what Linux needs).
