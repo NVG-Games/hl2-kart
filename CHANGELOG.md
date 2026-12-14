@@ -58,6 +58,17 @@ All notable changes to Half-Life 2: Kart. Versions follow [semantic versioning](
 - HOW TO PLAY > BATTLE.
 - The game content is number 5 (the arena and the strike's sounds are new): a copy whose content
   was built for 0.3.1 builds it again at its next start.
+- Russian. The menus, the race, the battle, the results, the help pages, OPTIONS and the first
+  start follow the system's language, or the one picked in OPTIONS > GAME > Language (AUTO,
+  ENGLISH, РУССКИЙ). The text is `locale/ru.po`, keyed by the English in the scripts and read by
+  the game itself (`scripts/core/lang.gd`): what a screen shows is looked up when it is shown, so
+  a line with numbers and names in it has a pattern for an entry ("LAP %d/%d"), and a word can
+  follow a number (1 фраг, 2 фрага, 5 фрагов). Racers, tracks and items carry the names of
+  Half-Life's own Russian edition. The track editor is still in English.
+- `tools/l10n_extract.py` lists the scripts' text, and with `--missing locale/ru.po` what has no
+  entry yet; `tests/ui_fit.tscn -- <out> <size> ru` checks that every menu screen fits in Russian
+  and lists what it still shows in English; `tests/lang_test.tscn` does the same for a race and a
+  battle.
 - Linux and the Steam Deck: `Play HL2 Kart.sh` starts the game, the release workflow builds
   `HL2Kart-v…-linux.tar.gz` with Godot's Linux build and a Python of its own
   (`tools/package_release.py --platform linux`), and a workflow builds that download and tries it.

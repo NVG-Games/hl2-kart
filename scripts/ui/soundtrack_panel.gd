@@ -50,6 +50,7 @@ func _ready() -> void:
 			pad.add_child(head)
 			list.add_child(pad)
 		var b := Button.new()
+		Lang.as_typed(b)  # (a piece of music's own title)
 		b.text = "    " + m["title"]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size.y = 36

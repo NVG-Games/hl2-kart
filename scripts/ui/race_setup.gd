@@ -197,7 +197,7 @@ func _refresh() -> void:
 	Game.settings["character"] = c["id"]
 	Game.settings["vehicle"] = veh["id"]
 	name_label.text = c["name"]
-	vehicle_label.text = "%s  —  %s" % [String(veh["name"]).to_upper(), veh["desc"]]
+	vehicle_label.text = "%s  —  %s" % [Lang.t(String(veh["name"])).to_upper(), Lang.t(str(veh["desc"]))]
 	for n in stats_box.get_children():
 		n.queue_free()
 	stats_box.add_child(_stat_bar("SPEED", (float(c["speed"]) * float(veh["speed"]) - 0.9) / 0.2))

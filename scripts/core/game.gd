@@ -143,6 +143,7 @@ var settings := {
 	"battle_frags": 15,
 	"tutorial_seen": false,
 	"check_updates": true,
+	"language": "auto",  # the interface's language (Lang): auto (the system's), en, ru
 	# controls (InputPrompts, InputBindings)
 	"prompt_style": "auto",  # button icons: auto (the pad's own), xbox, playstation, nintendo, steamdeck, generic
 	"vibration": 0.7,  # pad rumble strength, 0 = off
@@ -242,11 +243,16 @@ func _ready() -> void:
 		DisplayServer.window_set_title(str(ProjectSettings.get_setting("application/config/name"))))
 	_setup_buses()
 	_load_settings()
+	Lang.setup(str(settings.get("language", "auto")))
 	music = AudioStreamPlayer.new()
 	music.bus = "Music"
 	add_child(music)
 	music.finished.connect(_on_music_finished)
 	apply_settings()
+
+
+func _exit_tree() -> void:
+	Lang.shutdown()
 
 
 ## The Half-Life content has been built on this machine for this version of the game.

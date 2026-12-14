@@ -169,7 +169,7 @@ func _rebuild_extras() -> void:
 			b.text = "PRESS..."  # (its width stays pinned: _listen_started)
 		else:
 			b.custom_minimum_size.x = 0.0
-			b.text = "+ %s%s" % [_title(act), " (NONE)" if none else ""]
+			b.text = "+ %s%s" % [Lang.t(_title(act)), Lang.t(" (NONE)") if none else ""]
 			b.modulate.a = 1.0
 		for c in ["font_color", "font_hover_color", "font_focus_color"]:
 			if none:

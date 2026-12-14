@@ -140,12 +140,12 @@ static func custom_line(m: Dictionary) -> String:
 		return ""
 	var nm := TrackShare.clean_text(str(m.get("map", "")), 32)
 	var by := TrackShare.clean_text(str(m.get("mau", "")), 24)
-	var head := "CUSTOM TRACK: %s%s" % [nm if nm != "" else "a custom track", "  by %s" % by if by != "" else ""]
+	var head := Lang.t("CUSTOM TRACK: %s%s") % [nm if nm != "" else Lang.t("a custom track"), Lang.t("  by %s") % by if by != "" else ""]
 	if have_track(m):
-		return head + "  ·  you have it"
+		return head + Lang.t("  ·  you have it")
 	var kb := clampi(_num(m.get("mkb", 0)), 0, LevelIO.MAX_FILE >> 10)
-	var size := "%.1f MB" % (kb / 1024.0) if kb >= 100 else "%d KB" % maxi(1, kb)
-	return head + "  ·  %s download" % size
+	var size := Lang.t("%.1f MB") % (kb / 1024.0) if kb >= 100 else Lang.t("%d KB") % maxi(1, kb)
+	return head + Lang.t("  ·  %s download") % size
 
 
 ## Whether this computer has the server's custom track (`msha` = the hash's first 16 hex = its id).
@@ -184,7 +184,7 @@ func _update_status() -> void:
 				hint = "  Ask your friend to CREATE SERVER, or type their address below."
 			1:
 				hint = "  Add servers with ADD TO FAVORITES or by address."
-		status.text = "No servers responded." + hint
+		status.text = Lang.t("No servers responded.") + Lang.t(hint)
 	else:
 		status.text = "%d server%s" % [n, "" if n == 1 else "s"]
 

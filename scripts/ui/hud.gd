@@ -272,9 +272,9 @@ func _update_feed() -> void:
 			l.text = "%s  HIT ITSELF" % vn
 		else:
 			var item := str(e.get("item", ""))
-			var with := "  ·  " + str(Items.INFO[item]["name"]).trim_prefix("3x ") if Items.INFO.has(item) else ""
+			var with := "  ·  " + Lang.t(str(Items.INFO[item]["name"]).trim_prefix("3x ")) if Items.INFO.has(item) else ""
 			if item == "airstrike":
-				with = "  ·  AIR STRIKE"
+				with = Lang.t("  ·  AIR STRIKE")
 			l.text = "%s  »  %s%s" % [_racer_name(by), vn, with]
 		l.label_settings.font_color = Hl2Style.BRIGHT if by == mine or victim == mine else Color(1, 1, 1, 0.9)
 		l.modulate.a = clampf(Battle.FEED_TIME - age, 0.0, 1.0)
@@ -283,7 +283,7 @@ func _update_feed() -> void:
 static func _racer_name(k: Kart) -> String:
 	if k == null or not is_instance_valid(k):
 		return "?"
-	return str(k.char_data.get("short", k.char_data.get("name", k.character_id))).to_upper()
+	return Lang.t(str(k.char_data.get("short", k.char_data.get("name", k.character_id)))).to_upper()
 
 
 ## A hit in a battle that is this Hud's racer's business: its own frag, or it was hit.
@@ -679,7 +679,7 @@ func _update_fork_hint(k: Kart, delta: float) -> void:
 			var d := fposmod(br.fork_s - k.lap_progress, p.length)
 			if d > 30.0 and d < 160.0 and not _hinted.has(br.index):
 				_hinted[br.index] = true
-				var what := "%s: %s" % ["SHORTCUT" if br.saves > 0.0 else "OTHER ROUTE", br.title.to_upper()]
+				var what := "%s: %s" % [Lang.t("SHORTCUT" if br.saves > 0.0 else "OTHER ROUTE"), Lang.t(br.title).to_upper()]
 				_hint = ("%s  »" if br.side > 0 else "«  %s") % what
 				_hint_t = 3.0
 				Game.play_ui("res://assets/sound/buttons/blip1.wav", -8.0)
@@ -1252,7 +1252,8 @@ func _update_standings() -> void:
 		var row := standings.get_child(i) as PanelContainer
 		var l := row.get_child(0) as Label
 		row.visible = true
-		var who: String = k.nick if race.online and k.nick != "" else k.char_data.get("name", k.character_id)
+		# (a player's own name as typed; a racer's in the game's language)
+		var who: String = k.nick if race.online and k.nick != "" else Lang.t(str(k.char_data.get("name", k.character_id)))
 		# (a battle's scoreboard: the frags where a race has the place)
 		l.text = " %d  %s" % [race.battle.score(k) if race.battle != null else k.place, who]
 		var me: bool = k == mine

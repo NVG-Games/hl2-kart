@@ -53,10 +53,17 @@ func _exit_tree() -> void:
 		InputPrompts.prompts_changed.disconnect(_rebuild)
 
 
+## The language changed: the same line in the new one.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_inside_tree():
+		_rebuild()
+
+
 func _rebuild() -> void:
 	clear()
 	var px := icon_px if icon_px > 0.0 else roundf(get_theme_font_size("normal_font_size") * 1.4)
-	for seg in InputPrompts.parse_prompt(prompt):
+	# (what is added below is drawn as it is: the line is put into the game's language here, whole)
+	for seg in InputPrompts.parse_prompt(tr(prompt)):
 		if seg is String:
 			append_text(seg)
 			continue

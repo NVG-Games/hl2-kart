@@ -6,19 +6,32 @@ extends Node
 ## window, or the optional second argument, which also works headless (it sizes the root window:
 ## 1280x720 gives a 1600x900 canvas, 1280x1024 1600x1280, 2560x1080 2133x900). Headless the
 ## screenshots fail to save (no renderer): harmless.
-## usage: godot --path . --resolution 1600x900 res://tests/ui_fit.tscn -- <out_prefix> [WxH]
+## With a language as the third argument ("ru") the screens are built in it: Russian runs longer
+## than English, so each language is checked for fit, and the text a screen still shows in English
+## is listed at the end (UNTRANSLATED: no entry in locale/<language>.po; not counted as a problem).
+## usage: godot --path . --resolution 1600x900 res://tests/ui_fit.tscn -- <out_prefix> [WxH] [language]
 
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
-	get_tree().root.add_child.call_deferred(Runner.new(args[0] if args.size() > 0 else "ui_fit", args[1] if args.size() > 1 else ""))
+	var r := Runner.new(args[0] if args.size() > 0 else "ui_fit", args[1] if args.size() > 1 else "")
+	r.lang = args[2] if args.size() > 2 else ""
+	get_tree().root.add_child.call_deferred(r)
 
 
 class Runner:
 	extends Node
+	## Text that stays as it is in every language: names of keys, pads, formats and the like.
+	const KEEP := ["HALF-LIFE", "KART", "CT17", "G-Man", "Crossfire", "CROSSFIRE", "LAN", "UDP", "ENGLISH", "OK", "HUD",
+		"Xbox", "XBOX", "PlayStation", "PLAYSTATION", "Nintendo", "NINTENDO", "Steam Deck", "STEAM DECK", "Half-Life",
+		"WASD", "ESC", "TAB", "ENTER", "SHIFT", "CTRL", "ALT", "SPACE", "CAPS", "BKSP", "HOME", "END", "DEL", "INS",
+		"Song", "Bonus", "github.com", "UPnP", "v0."]
 	var out := ""
 	var win := Vector2i.ZERO  # the root window's size to test at (ZERO: as it is)
+	var lang := ""  # the language to build the screens in ("" = as the settings have it)
 	var problems := 0
+	var untranslated := {}  # text -> the screen it was first seen on
+	var _latin := RegEx.create_from_string("[A-Za-z]{3,}")
 
 	func _init(o: String, size_arg := "") -> void:
 		out = o
@@ -53,6 +66,8 @@ class Runner:
 				m.x = 0
 			if ctl.size.x + 1 < m.x or ctl.size.y + 1 < m.y:
 				bad.append("SQUEEZED %s size %s < min %s" % [_name(ctl), ctl.size, m])
+		if lang != "" and lang != "en":
+			_leftovers(screen)
 		print("[%s] viewport %s: %d problems" % [screen, vr.size, bad.size()])
 		for b in bad.slice(0, 12):
 			print("    ", b)
@@ -60,6 +75,38 @@ class Runner:
 		var img := get_viewport().get_texture().get_image()
 		if img:
 			img.save_png("%s_%s.png" % [out, screen])
+
+	## The text on show that the language has no entry for (English words left on the screen).
+	func _leftovers(screen: String) -> void:
+		for c in get_tree().root.find_children("*", "Control", true, false):
+			var ctl := c as Control
+			if not ctl.is_visible_in_tree() or ctl.auto_translate_mode == Node.AUTO_TRANSLATE_MODE_DISABLED:
+				continue
+			var texts: Array = []
+			if ctl is PromptLabel:
+				texts.append((ctl as PromptLabel).prompt)
+			elif ctl is Label or ctl is Button or ctl is LinkButton:
+				texts.append(str(ctl.get("text")))
+			elif ctl is LineEdit:
+				texts.append((ctl as LineEdit).placeholder_text)
+			elif ctl is TabBar:
+				for i in (ctl as TabBar).tab_count:
+					texts.append((ctl as TabBar).get_tab_title(i))
+			elif ctl is OptionButton:
+				for i in (ctl as OptionButton).item_count:
+					texts.append((ctl as OptionButton).get_item_text(i))
+			if ctl.tooltip_text != "":
+				texts.append(ctl.tooltip_text)
+			for t: String in texts:
+				if t == "" or untranslated.has(t) or tr(t) != t:
+					continue
+				var rest := t
+				for k: String in KEEP:
+					rest = rest.replace(k, "")
+				# (button pictures' names in braces are not text)
+				rest = RegEx.create_from_string("\\{[a-z0-9_]+\\}").sub(rest, "", true)
+				if _latin.search(rest) != null:
+					untranslated[t] = screen
 
 	func _inside_scroll(c: Node) -> bool:
 		var p := c.get_parent()
@@ -79,6 +126,9 @@ class Runner:
 
 	func _ready() -> void:
 		Game.settings["tutorial_seen"] = true
+		if lang != "":
+			Game.settings["language"] = lang
+			Lang.apply(lang)
 		if win != Vector2i.ZERO:
 			get_tree().root.size = win
 			await get_tree().process_frame
@@ -158,5 +208,9 @@ class Runner:
 			Lobby.fill_track_cell(lobby._track_cells[1], {"track": "fail", "why": "stalled"})
 			await _check("lobby_no_track")
 		Net.leave()
+		if lang != "" and lang != "en":
+			print("UNTRANSLATED %d" % untranslated.size())
+			for t: String in untranslated:
+				print("    [%s] %s" % [untranslated[t], t.replace("\n", "\\n").left(150)])
 		print("TOTAL PROBLEMS ", problems)
 		get_tree().quit()

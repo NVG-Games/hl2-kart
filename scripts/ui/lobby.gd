@@ -393,11 +393,13 @@ func _player_row(id: int, p: Dictionary) -> Control:
 	h.add_child(pic)
 	var me := id == Net.my_id()
 	var nick := UiKit.label(("★ " if p.get("host", false) else "") + str(p["nick"]), 19, Hl2Style.BRIGHT if me else Color.WHITE, true)
+	Lang.as_typed(nick)
 	nick.custom_minimum_size.x = 170
 	nick.clip_text = true
 	nick.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	h.add_child(nick)
-	var what := UiKit.label("%s · %s" % [Game.character(p["character"]).get("short", p["character"]), Game.vehicle(p["vehicle"])["name"]], 14, UiKit.TEXT_DIM)
+	var what := UiKit.label("%s · %s" % [Lang.t(str(Game.character(p["character"]).get("short", p["character"]))),
+		Lang.t(str(Game.vehicle(p["vehicle"])["name"]))], 14, UiKit.TEXT_DIM)
 	what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	what.custom_minimum_size.x = 110
 	what.clip_text = true
@@ -463,10 +465,11 @@ func _on_cfg() -> void:
 	var cfg := Net.cfg
 	title_label.text = str(cfg.get("name", "LOBBY"))
 	var diff: String = Game.DIFFICULTIES[clampi(int(cfg.get("difficulty", 1)), 0, 2)]["name"]
-	sub_label.text = "%s  ·  %d laps  ·  %s  ·  %s%s%s" % [_track_name(true), int(cfg.get("laps", 3)), diff,
-		"bots fill the grid to %d" % int(cfg.get("grid", 8)) if cfg.get("bots", false) else "no bots",
-		"  ·  hazards off" if int(cfg.get("hazards", 1)) == 0 else "",
-		"  ·  password" if cfg.get("locked", false) else ""]
+	# (each piece in the game's language: the whole line has no entry of its own)
+	sub_label.text = "%s  ·  %s  ·  %s  ·  %s%s%s" % [Lang.t(_track_name(true)), Lang.t("%d laps" % int(cfg.get("laps", 3))), Lang.t(diff),
+		Lang.t("bots fill the grid to %d" % int(cfg.get("grid", 8))) if cfg.get("bots", false) else Lang.t("no bots"),
+		Lang.t("  ·  hazards off") if int(cfg.get("hazards", 1)) == 0 else "",
+		Lang.t("  ·  password") if cfg.get("locked", false) else ""]
 	if Net.is_server:
 		var addrs := []
 		for a in Net.local_addresses():

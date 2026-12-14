@@ -157,6 +157,12 @@ func _music_row(title: String, key: String) -> HBoxContainer:
 
 func _game() -> Control:
 	var v := _page()
+	# the interface's language: the system's, or one by its own name (Lang)
+	var now := maxi(Lang.CHOICES.find(str(Game.settings.get(Lang.SETTING, "auto"))), 0)
+	var names: Array = Lang.CHOICES.map(func(c: String) -> String: return Lang.TITLES[c])
+	v.add_child(UiKit.row("Language", UiKit.segmented(names, now, func(i: int):
+		Game.settings[Lang.SETTING] = Lang.CHOICES[i]
+		Lang.apply(Lang.CHOICES[i]))))
 	var nick := UiKit.text_field(Game.nickname(), "Player", func(t: String): Game.settings["nickname"] = t.strip_edges())
 	nick.max_length = 24
 	v.add_child(UiKit.row("Multiplayer name", nick))
