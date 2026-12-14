@@ -1098,10 +1098,10 @@ func options(box: VBoxContainer) -> void:
 			if str(c.group) != g:
 				continue
 			var cid := str(c.id)
-			var b := EditorKit.toggle(str(c.label) + (" ●" if str(c.setup) != "" else ""), cid == choice, func(on: bool) -> void:
+			var b := EditorKit.toggle(Lang.t(str(c.label)) + (" ●" if str(c.setup) != "" else ""), cid == choice, func(on: bool) -> void:
 				if on:
 					set_choice(cid))
-			b.tooltip_text = "%s\n%s" % [b.text, str(c.desc)]
+			b.tooltip_text = "%s\n%s" % [Lang.t(b.text), Lang.t(str(c.desc))]
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.clip_text = true
 			b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

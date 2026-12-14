@@ -425,10 +425,11 @@ const DRAFT_TIPS := {"no_road": "press ROAD (2) and click the ground to lay poin
 
 
 static func badge_text(errs: int, warns: int) -> String:
-	var w := "%d WARNING%s" % [warns, "" if warns == 1 else "S"]
+	# (each piece in the game's language: the joined line has no entry of its own)
+	var w := Lang.t("%d WARNING%s" % [warns, "" if warns == 1 else "S"])
 	if errs == 0:
-		return "RACEABLE" if warns == 0 else "RACEABLE · " + w
-	var e := "%d ERROR%s" % [errs, "" if errs == 1 else "S"]
+		return "RACEABLE" if warns == 0 else Lang.t("RACEABLE · ") + w
+	var e := Lang.t("%d ERROR%s" % [errs, "" if errs == 1 else "S"])
 	return e if warns == 0 else e + " · " + w
 
 
@@ -746,7 +747,7 @@ func _build_top() -> HBoxContainer:
 	badge.focus_mode = Control.FOCUS_NONE
 	h.add_child(badge)
 	var key := InputPrompts.action_text("ed_test", "keyboard")
-	test_button = EditorKit.button("TEST DRIVE  " + key, func() -> void: _drive("start"), "Drive it from the start ({ed_test}).", "drive")
+	test_button = EditorKit.button(Lang.t("TEST DRIVE  ") + key, func() -> void: _drive("start"), "Drive it from the start ({ed_test}).", "drive")
 	test_button.theme_type_variation = "EdAccent"
 	test_button.add_theme_font_override("font", UiKit.font(true))
 	test_button.focus_mode = Control.FOCUS_NONE
@@ -970,7 +971,8 @@ func _tool_tips() -> void:
 		var tip := str(TOOL_TIPS.get(id, ""))
 		if t != null and t.purpose != "":
 			tip = t.purpose
-		(tool_buttons[id] as Button).tooltip_text = "%s (%s)\n%s" % [TOOL_NAMES.get(id, id), InputPrompts.action_text("ed_tool_" + id, "keyboard"), tip]
+		(tool_buttons[id] as Button).tooltip_text = "%s (%s)\n%s" % [Lang.t(str(TOOL_NAMES.get(id, id))),
+			InputPrompts.action_text("ed_tool_" + id, "keyboard"), Lang.t(tip)]
 
 
 func _build_status() -> HBoxContainer:

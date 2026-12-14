@@ -24,7 +24,7 @@ class Runner:
 
 	const RACE := "res://scenes/race.tscn"
 	## Text that stays as it is in every language.
-	const KEEP := ["HALF-LIFE", "KART", "CT17", "G-Man", "Crossfire", "CROSSFIRE", "LAN", "UDP", "OK", "HUD", "MPH", "AUX",
+	const KEEP := ["HALF-LIFE", "KART", "CT17", "G-Man", "G-MAN", "Crossfire", "CROSSFIRE", "LAN", "UDP", "OK", "HUD", "MPH", "AUX",
 		"TAB", "ENTER", "ESC", "SHIFT", "CTRL", "SPACE", "W A S D"]
 
 	var failures := 0
@@ -226,7 +226,7 @@ class Runner:
 		var out := []
 		for c in from.find_children("*", "Control", true, false):
 			var ctl := c as Control
-			if not ctl.is_visible_in_tree() or ctl.auto_translate_mode == Node.AUTO_TRANSLATE_MODE_DISABLED:
+			if not ctl.is_visible_in_tree() or not ctl.can_auto_translate():
 				continue
 			var t := ""
 			if ctl is PromptLabel:

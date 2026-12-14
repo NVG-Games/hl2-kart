@@ -121,10 +121,11 @@ func rebuild() -> void:
 					if not (p is Dictionary):
 						continue
 					# s before the style: a narrow column trims the style's name, never the number
-					var label := "POINT %d" % k
+					# (the rows are joined from pieces: each in the game's language)
+					var label := Lang.t("POINT %d" % k)
 					if main != null and main.n > 0:
 						label += " · s %d" % int(main.anchor_s({"p": int(p.get("uid", 0)), "t": 0.0}))
-					label += " · " + style_name(str(p.get("style", "")))
+					label += " · " + Lang.t(style_name(str(p.get("style", ""))))
 					group = _group(root, group, title)
 					_add_under(group, int(p.get("uid", 0)), label, q, "point")
 					n += 1
@@ -140,7 +141,7 @@ func rebuild() -> void:
 					for p in b.get("points", []):
 						k += 1
 						if p is Dictionary:
-							_add_under(bi, int(p.get("uid", 0)), "POINT %d" % k, q, "point")
+							_add_under(bi, int(p.get("uid", 0)), Lang.t("POINT %d" % k), q, "point")
 					n += 1
 			elif sec == "props":
 				var cats := {}
@@ -152,7 +153,7 @@ func rebuild() -> void:
 					if not cats.has(cat):
 						group = _group(root, group, title)
 						cats[cat] = tree.create_item(group)
-						(cats[cat] as TreeItem).set_text(0, cat)
+						(cats[cat] as TreeItem).set_text(0, Lang.t(cat))
 						(cats[cat] as TreeItem).set_selectable(0, false)
 						(cats[cat] as TreeItem).set_metadata(0, title + "/" + cat)
 						(cats[cat] as TreeItem).collapsed = _collapsed.get(title + "/" + cat, true)
@@ -164,7 +165,7 @@ func rebuild() -> void:
 					if ci.get_child_count() == 0:
 						ci.free()
 					else:
-						ci.set_text(0, "%s (%d)" % [cat, ci.get_child_count()])
+						ci.set_text(0, "%s (%d)" % [Lang.t(cat), ci.get_child_count()])
 			else:
 				for it in d.get(sec, []):
 					if not (it is Dictionary) or n >= MAX_ROWS:
@@ -177,7 +178,7 @@ func rebuild() -> void:
 			if group.get_child_count() == 0:
 				group.free()
 			else:
-				group.set_text(0, "%s (%d)" % [title, n])
+				group.set_text(0, "%s (%d)" % [Lang.t(title), n])
 	sync_selection()
 
 
@@ -185,7 +186,7 @@ func _group(root: TreeItem, group: TreeItem, title: String) -> TreeItem:
 	if group != null:
 		return group
 	var g := tree.create_item(root)
-	g.set_text(0, title)
+	g.set_text(0, Lang.t(title))
 	g.set_selectable(0, false)
 	g.set_metadata(0, title)
 	g.set_custom_color(0, UiKit.ORANGE)
@@ -221,6 +222,7 @@ func _row_text(sec: String, it: Dictionary, main: LevelRoad) -> String:
 			t = str(it.get("kind", "extra")).to_upper()
 		"lights":
 			t = "LIGHT · %d m" % int(float(it.get("range", 16.0)))
+	t = Lang.t(t)
 	var a = it.get("at", it.get("a"))
 	if a is Dictionary and main != null and main.n > 0 and int(it.get("road", -1)) == -1:
 		t += " · s %d" % int(main.anchor_s(a))

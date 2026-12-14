@@ -80,7 +80,7 @@ class Runner:
 	func _leftovers(screen: String) -> void:
 		for c in get_tree().root.find_children("*", "Control", true, false):
 			var ctl := c as Control
-			if not ctl.is_visible_in_tree() or ctl.auto_translate_mode == Node.AUTO_TRANSLATE_MODE_DISABLED:
+			if not ctl.is_visible_in_tree() or not ctl.can_auto_translate():
 				continue
 			var texts: Array = []
 			if ctl is PromptLabel:

@@ -207,10 +207,10 @@ func _build_tabs() -> void:
 	for t in list:
 		var b := Button.new()
 		var n := PropCatalog.fx_entries().size() if t == PropCatalog.TAB_FX else PropCatalog.keys(t, show_animated).size()
-		b.text = "%s  %d" % [t, n]
+		b.text = "%s  %d" % [Lang.t(t), n]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.clip_text = true
-		b.tooltip_text = "%s: %d" % [t, n]
+		b.tooltip_text = "%s: %d" % [Lang.t(t), n]
 		b.toggle_mode = true
 		b.button_group = _tab_group
 		b.theme_type_variation = "EdToggle"
@@ -262,8 +262,10 @@ func _make_cell(key: String) -> Button:
 	b.clip_contents = true
 	var is_fx := key.begins_with("fx:")
 	var fid := key.substr(3) if is_fx else ""
-	var nm := str(PropCatalog.fx_entry(fid).get("name", fid.to_upper())) if is_fx else PropCatalog.display_name(key)
-	b.tooltip_text = nm if is_fx else "%s\n%s\n%s" % [nm, key, str(PropCatalog.fact(key).get("category", ""))]
+	# (a model's name is its file's: shown as it is; a light's or an effect's is the game's own word)
+	var nm := Lang.t(str(PropCatalog.fx_entry(fid).get("name", fid.to_upper()))) if is_fx else PropCatalog.display_name(key)
+	Lang.as_typed(b)
+	b.tooltip_text = nm if is_fx else "%s\n%s\n%s" % [nm, key, Lang.t(str(PropCatalog.fact(key).get("category", "")))]
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_theme_constant_override("separation", 2)

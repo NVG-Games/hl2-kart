@@ -175,7 +175,11 @@ class Catalog:
 			var up := id.to_upper()
 			if up != id and not exact.has(up) and _format.search(id) == null:
 				exact[up] = (exact[id] as String).to_upper()
-		var by_letters := func(a: Dictionary, b: Dictionary) -> bool: return int(a["letters"]) > int(b["letters"])
+		# (more letters of its own first; of two alike, the one with more of anything: "%s.%s" before "%s")
+		var by_letters := func(a: Dictionary, b: Dictionary) -> bool:
+			if int(a["letters"]) != int(b["letters"]):
+				return int(a["letters"]) > int(b["letters"])
+			return int(a["own"]) > int(b["own"])
 		_headless.sort_custom(by_letters)
 		for key in _by_head:
 			(_by_head[key] as Array).sort_custom(by_letters)
@@ -243,7 +247,7 @@ class Catalog:
 				parts.append(n)
 		if pos < text.length():
 			parts.append(text.substr(pos))
-		return {"rx": re, "parts": parts, "letters": letters, "head": head}
+		return {"rx": re, "parts": parts, "letters": letters, "head": head, "own": _format.sub(id, "", true).length()}
 
 
 	static func _letters(s: String) -> int:
@@ -303,11 +307,14 @@ class Catalog:
 		return out
 
 
-	## A piece put back: with an entry of its own it is translated too (a name, a word).
+	## A piece put back: with an entry of its own it is translated too (a name, a word). A piece in
+	## small letters takes its capitals' entry, in small letters ("turret" from "TURRET").
 	func _piece_text(s: String, depth: int) -> String:
 		if depth >= 2 or s == "":
 			return s
 		var t := text_for(s, depth + 1)
+		if t == "" and s == s.to_lower() and s != s.to_upper():
+			t = text_for(s.to_upper(), depth + 1).to_lower()
 		return t if t != "" else s
 
 

@@ -144,8 +144,8 @@ engine sound.
 ## Features
 
 - **Split screen** for two to four players on one PC: two on one keyboard, or a gamepad each.
-- **In English and in Russian:** the menus, the race and the help pages follow the system's
-  language, or the one picked in Options → Game → Language. (The track editor is in English.)
+- **In English and in Russian:** the menus, the race, the help pages and the track editor
+  follow the system's language, or the one picked in Options → Game → Language.
 - **Battle mode:** frags in place of laps, in an arena built from Half-Life's own deathmatch
   map Crossfire, with its bunker, its sirens and the button that calls an air strike on
   everyone left outside.

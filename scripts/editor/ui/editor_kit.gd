@@ -177,6 +177,8 @@ static func theme() -> Theme:
 ## "{ed_mod_ctrl}+{ed_key_ed_undo}" (Ctrl before Shift before Alt). Mouse-button actions become
 ## words ("RIGHT MOUSE"). Other tokens and plain text stay as they are.
 static func prompt(text: String) -> String:
+	# (the line in the game's language first: its keys are written into it after that)
+	text = Lang.t(text)
 	if text.find("{ed_") < 0:
 		return text
 	var out := ""
@@ -205,7 +207,7 @@ static func _expand(act: String) -> String:
 	if InputMap.has_action(act):
 		for ev in InputMap.action_get_events(act):
 			if ev is InputEventMouseButton:
-				return str(MOUSE_WORDS.get((ev as InputEventMouseButton).button_index, "MOUSE"))
+				return Lang.t(str(MOUSE_WORDS.get((ev as InputEventMouseButton).button_index, "MOUSE")))
 			if ev is InputEventKey:
 				break
 	return "{%s}" % act
@@ -288,7 +290,7 @@ static func row(label: String, c: Control, tip := "") -> HBoxContainer:
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.clip_text = true
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	l.tooltip_text = label if tip == "" else ("%s\n%s" % [label, tip] if label != "" else tip)
+	l.tooltip_text = label if tip == "" else ("%s\n%s" % [Lang.t(label), Lang.t(tip)] if label != "" else tip)
 	l.mouse_filter = Control.MOUSE_FILTER_PASS
 	h.add_child(l)
 	if c != null:
@@ -512,7 +514,7 @@ static func actions(entries: Array, cols := 2) -> GridContainer:
 		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.custom_minimum_size.x = 60
 		if not b.tooltip_text.begins_with(b.text):
-			b.tooltip_text = b.text + ("\n" + b.tooltip_text if b.tooltip_text != "" else "")
+			b.tooltip_text = Lang.t(b.text) + ("\n" + Lang.t(b.tooltip_text) if b.tooltip_text != "" else "")
 		g.add_child(b)
 	return g
 
@@ -607,7 +609,7 @@ static func tiles(items: Array, selected: int, on_select: Callable, icons: Array
 	for i in items.size():
 		var b := Tile.new(str(items[i]), str(icons[i]) if i < icons.size() else "")
 		var tip := plain(str(tips[i])) if i < tips.size() else ""
-		b.tooltip_text = str(items[i]) + ("\n" + tip if tip != "" else "")
+		b.tooltip_text = Lang.t(str(items[i])) + ("\n" + Lang.t(tip) if tip != "" else "")
 		b.button_group = group
 		b.button_pressed = i == selected
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
