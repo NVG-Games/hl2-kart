@@ -138,11 +138,13 @@ func _spawn_hazards() -> void:
 
 ## The start arch, its screens, the spectators and the ambient effects.
 func _spawn_gantry_and_life() -> void:
-	gantry = StartGantry.new()
-	add_child(gantry)
-	gantry.setup(Transform3D(Basis.looking_at(path.fwd[0], Vector3.UP), path.center[0]), path.width[0],
-		str(data.get("gantry", "combine")), float(data.get("gantry_clear", 0.0)))
-	_spawn_screens(gantry.feed)
+	# (a battle arena has no line to start from: "gantry": "none")
+	if str(data.get("gantry", "combine")) != "none":
+		gantry = StartGantry.new()
+		add_child(gantry)
+		gantry.setup(Transform3D(Basis.looking_at(path.fwd[0], Vector3.UP), path.center[0]), path.width[0],
+			str(data.get("gantry", "combine")), float(data.get("gantry_clear", 0.0)))
+		_spawn_screens(gantry.feed)
 	crowd = CrowdDirector.spawn_for(self)
 	# what shows a low-gravity zone (motes, glowing columns, a hum); the karts read the zones themselves
 	LowGravityField.spawn_for(self)

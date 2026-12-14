@@ -8,7 +8,7 @@ extends RefCounted
 ## DUPLICATE / RENAME / DELETE / OPEN FOLDER / KEEP / REMIX; dropped files: a good one is imported,
 ## hostile ones are refused with their reason; the recovery prompt (RECOVER, DISCARD); the pad:
 ## LB / RB tabs, the D-pad walking the grid and stopping at its edges, A / Y / X / B. The menu:
-## TRACK EDITOR at index 3 (FIND SERVERS second, QUIT last), the home opened and closed, return_to
+## TRACK EDITOR at index 4 (after NEW RACE, BATTLE, FIND SERVERS and CREATE SERVER; QUIT last), the home opened and closed, return_to
 ## "home" / "host", _go_race preparing a custom track behind its fade (a failure says why). NEW
 ## RACE: the eighth card shows the custom pick (never reset), TrackBrowser picks, refuses a track
 ## with errors, and BACK keeps the pick.
@@ -643,15 +643,17 @@ func _menu(ids: Dictionary) -> void:
 	tree.root.add_child(menu)
 	await t.frames(3)
 	var items: VBoxContainer = menu.items
-	t.check(items.get_child_count() == 8 and (items.get_child(3) as Button).text == "TRACK EDITOR", "TRACK EDITOR is the fourth of eight entries")
-	t.check((items.get_child(1) as Button).text == "FIND SERVERS" and (items.get_child(7) as Button).text == "QUIT", "FIND SERVERS second, QUIT last")
-	(items.get_child(3) as Button).pressed.emit()
+	var at: int = Menu_EDITOR_ITEM()
+	t.check(items.get_child_count() == 9 and at == 4 and (items.get_child(at) as Button).text == "TRACK EDITOR", "TRACK EDITOR is the fifth of nine entries")
+	t.check((items.get_child(1) as Button).text == "BATTLE" and (items.get_child(2) as Button).text == "FIND SERVERS"
+		and (items.get_child(8) as Button).text == "QUIT", "BATTLE second, FIND SERVERS third, QUIT last")
+	(items.get_child(at) as Button).pressed.emit()
 	await t.frames(2)
 	t.check(menu.home != null and menu.home.is_visible_in_tree() and not items.visible, "TRACK EDITOR opens the home over the hidden menu")
 	if menu.home:
 		menu.home.back.emit()
 	await t.frames(2)
-	t.check(menu.home == null and items.visible and _focus() == items.get_child(3), "BACK: the menu, TRACK EDITOR focused (%s)" % _focus())
+	t.check(menu.home == null and items.visible and _focus() == items.get_child(at), "BACK: the menu, TRACK EDITOR focused (%s)" % _focus())
 	# _go_race: a custom track is prepared behind the fade; a failure fades back with why
 	Game.settings["track"] = ids.b
 	var scene0 := tree.current_scene
@@ -784,3 +786,8 @@ func _new_race() -> void:
 		"B closes it, the circuit stays picked")
 	t.check(setup.is_inside_tree(), "B in the browser does not leave NEW RACE")
 	await _free(setup)
+
+
+## The main menu's TRACK EDITOR entry's place in its column (menu.gd EDITOR_ITEM).
+static func Menu_EDITOR_ITEM() -> int:
+	return int(load("res://scripts/ui/menu.gd").get("EDITOR_ITEM"))

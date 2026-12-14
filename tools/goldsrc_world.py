@@ -103,7 +103,13 @@ def landmark_offsets(paths):
     return bsps, offs
 
 
-def convert(out_key, scale, paths, offroad=(), skip_models=(), lm_scale=LIGHT_SCALE, clips=None):
+def convert(out_key, scale, paths, offroad=(), skip_models=(), lm_scale=LIGHT_SCALE, clips=None,
+            dynamic=None, solid_models=()):
+    """dynamic: {(map index, model index): tag} brush models the game moves itself (an arena's
+    doors): drawn as nodes of their own ("dyn_<tag>_<model>_<n>" in world.gltf) and left out of the
+    static collision. solid_models: (map index, model index) pairs that are solid whatever their
+    class (a lift standing at its floor)."""
+    dynamic = dynamic or {}
     unit = 0.0254 * scale
     bsps, offs = landmark_offsets(paths)
     out_dir = os.path.join(ASSETS, "maps", out_key)
@@ -144,7 +150,10 @@ def convert(out_key, scale, paths, offroad=(), skip_models=(), lm_scale=LIGHT_SC
             amt = float(ent.get("renderamt", "255") or 255) / 255.0
             if rendermode in (2, 3, 5) and amt <= 0.02:
                 continue
-            solid = cl in SOLID_CLASSES
+            solid = cl in SOLID_CLASSES or (bi, mi) in solid_models
+            dyn = dynamic.get((bi, mi))
+            if dyn:
+                solid = False
             eo = np.array([float(x) for x in ent["origin"].split()]) if "origin" in ent and mi else np.zeros(3)
             for fi in range(model["first_face"], model["first_face"] + model["num_faces"]):
                 f = bsp.faces[fi]
@@ -209,7 +218,9 @@ def convert(out_key, scale, paths, offroad=(), skip_models=(), lm_scale=LIGHT_SC
                 plane = bsp.planes[f["plane"]]
                 nz = np.array(plane[:3]) * (-1.0 if f["side"] else 1.0)
                 gn = to_godot(nz, 1.0)
-                m = meshes.setdefault(matname, {"pos": [], "nrm": [], "uv": [], "uv2": [], "idx": []})
+                # (a moving model's faces: "<material>|<tag>_<model>", a node of its own in write_world)
+                mkey = "%s|%s_%d" % (matname, dyn, mi) if dyn else matname
+                m = meshes.setdefault(mkey, {"pos": [], "nrm": [], "uv": [], "uv2": [], "idx": []})
                 base = len(m["pos"])
                 for k in range(len(gv)):
                     m["pos"].append(gv[k])

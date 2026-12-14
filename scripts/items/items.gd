@@ -89,6 +89,16 @@ static func _crab_allowed(karts: Array) -> bool:
 ## The racers a HEADCRAB used by `k` would jump on: the nearest CRAB_MAX ahead within
 ## CRAB_RANGE that can take one (Kart.can_take_crab).
 static func crab_targets(k: Kart) -> Array:
+	if k.battle != null:
+		# an arena has no "ahead": the nearest racers all round, within a shorter reach
+		var near: Array = []
+		for o: Kart in k.battle.karts:
+			if o != k and is_instance_valid(o) and o.can_take_crab() and o.guard_time <= 0.0 \
+					and o.global_position.distance_to(k.global_position) < CRAB_RANGE * 0.4:
+				near.append(o)
+		near.sort_custom(func(a: Kart, b: Kart) -> bool:
+			return a.global_position.distance_squared_to(k.global_position) < b.global_position.distance_squared_to(k.global_position))
+		return near.slice(0, CRAB_MAX)
 	var ahead: Array = []
 	for n in k.get_tree().get_nodes_in_group("karts"):
 		var o := n as Kart
@@ -137,6 +147,7 @@ static var _net_seq := 0
 
 static func use(k: Kart) -> void:
 	var id := k.item
+	k.last_item = id
 	# online, everything another peer must replay goes into `extra`
 	var extra := {}
 	if Net.active:

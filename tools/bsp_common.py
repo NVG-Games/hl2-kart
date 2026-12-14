@@ -60,6 +60,7 @@ def save_lightmap(atlas_img, path, scale):
 
 def write_world(out_dir, meshes, materials, lightmap_rel, extra):
     """meshes: {mat_name: {"pos": [], "nrm": [], "uv": [], "uv2": [], "idx": []}} in Godot space.
+    A key "mat_name|tag" is a mesh the game moves (a door): its node is named "dyn_<tag>_<n>".
     Writes world.gltf/.bin and world.json."""
     os.makedirs(out_dir, exist_ok=True)
     b = GLTFBuilder()
@@ -72,6 +73,7 @@ def write_world(out_dir, meshes, materials, lightmap_rel, extra):
         uv = np.array(m["uv"], np.float32)
         uv2 = np.array(m["uv2"], np.float32)
         idx = np.array(m["idx"], np.uint32)
+        name, _, tag = name.partition("|")
         b.g["materials"].append({"name": name, "pbrMetallicRoughness": {"metallicFactor": 0.0, "roughnessFactor": 1.0}})
         prim = {"attributes": {"POSITION": b.accessor(pos, 5126, "VEC3", 34962, minmax=True),
                                "NORMAL": b.accessor(nrm, 5126, "VEC3", 34962),
@@ -82,7 +84,8 @@ def write_world(out_dir, meshes, materials, lightmap_rel, extra):
         if m.get("col") and any(c[3] > 0.0 for c in m["col"]):
             prim["attributes"]["COLOR_0"] = b.accessor(np.array(m["col"], np.float32), 5126, "VEC4", 34962)
         b.g["meshes"].append({"name": name, "primitives": [prim]})
-        b.g["nodes"][root]["children"].append(b.node({"name": "m_%d" % mi, "mesh": len(b.g["meshes"]) - 1}))
+        node_name = "dyn_%s_%d" % (tag, mi) if tag else "m_%d" % mi
+        b.g["nodes"][root]["children"].append(b.node({"name": node_name, "mesh": len(b.g["meshes"]) - 1}))
     b.save(os.path.join(out_dir, "world.gltf"))
     data = dict(extra)
     data["materials"] = materials

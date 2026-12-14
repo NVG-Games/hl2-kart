@@ -14,6 +14,12 @@ static var _marker_mat: StandardMaterial3D
 
 
 static func leader_for(k: Kart) -> Kart:
+	if k.battle != null:
+		# a battle's leader: the racer with the most frags that is not the one who fired
+		for o: Kart in k.battle.order():
+			if o != k and is_instance_valid(o) and o.state != Kart.State.RESPAWN:
+				return o
+		return null
 	var best: Kart = null
 	for n in k.get_tree().get_nodes_in_group("karts"):
 		var o := n as Kart

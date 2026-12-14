@@ -37,6 +37,27 @@ All notable changes to Half-Life 2: Kart. Versions follow [semantic versioning](
   a soft background with the focus on the racer in the middle of the picture, a jump to a
   three-quarter view of each racer, and a PNG without any panels in Pictures/HL2 Kart.
 - HOW TO PLAY > DRIVING explains the slipstream and the tricks.
+- Battle mode (BATTLE in the main menu, offline, alone or in split screen): eight racers in an
+  arena, frags in place of laps. A hit on another racer is a frag, a hit a racer does itself takes
+  one away, and whoever was just hit is guarded for two seconds. The time limit (2, 3 or 5
+  minutes) or the frag limit (10, 15, 25 or none) ends it; the results list frags and times hit.
+  The LAP box counts FRAGS, TIME runs down, a feed says who hit whom and with what, and the music
+  picks up for the last thirty seconds.
+- The Crossfire arena, built on the player's machine from their own copy of Half-Life's
+  deathmatch map (tools/arena.py) at three times its size: the yard, the offices, the tunnels
+  and the bunker, lit by the map's own lightmaps, with supply crates where the map keeps its
+  weapons and the arena's floor plan as the minimap.
+- Crossfire's air strike: the pad in front of the bunker's button calls it (25 seconds into a
+  battle, 45 after each strike); sirens, the bunker's doors come down after nine seconds, the
+  blast at fourteen throws every racer outside the bunker, a frag each for whoever pressed. The
+  Hud counts down and says whether the player is sheltered; the map marks the ground it hits.
+- Computer drivers for arenas: they find their way over a drive grid of the arena, fetch crates,
+  hunt with what they hold, press the strike's button and take shelter when the sirens go. The
+  manhack, the canister, the headcrabs and the Xen teleport work in an arena (the nearest racer,
+  the leader by frags, the racers nearest by, the far side of the arena).
+- HOW TO PLAY > BATTLE.
+- The game content is number 5 (the arena and the strike's sounds are new): a copy whose content
+  was built for 0.3.1 builds it again at its next start.
 
 ### Changed
 - A computer driver keeps pace with the player nearest to it along the road (with one player

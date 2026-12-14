@@ -652,6 +652,9 @@ func _process(delta: float) -> void:
 		flash = 0.25 + 0.25 * sin(Time.get_ticks_msec() * 0.025)
 	elif kart.state == Kart.State.SPIN or kart.state == Kart.State.TUMBLE:
 		flash = 0.3 if int(Time.get_ticks_msec() / 80) % 2 == 0 else 0.0
+	elif kart.guard_time > 0.0:
+		# a battle's guard after a hit or on appearing: a slower shimmer while nothing can hit it
+		flash = 0.16 if int(Time.get_ticks_msec() / 140) % 2 == 0 else 0.0
 	var soak := _wet > 0.0
 	if soak:
 		_wet = maxf(0.0, _wet - delta / 6.0)

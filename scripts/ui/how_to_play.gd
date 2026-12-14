@@ -1,7 +1,7 @@
 class_name HowToPlay
 extends Dialog
 ## HOW TO PLAY: short illustrated pages (controls, driving & drifting, items, the track,
-## shortcuts, hazards, online). Tabs, PREV / NEXT, LB / RB or Page Up / Page Down. Every control
+## shortcuts, hazards, battle, online). Tabs, PREV / NEXT, LB / RB or Page Up / Page Down. Every control
 ## the pages name shows as the player's own binding, in icons of the device in use (PromptLabel);
 ## the CONTROLS page lists the bindings for the keyboard and for the pad's family.
 
@@ -47,7 +47,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	tabs = TabBar.new()
-	for t in ["CONTROLS", "DRIVING", "ITEMS", "MORE ITEMS", "THE TRACK", "SHORTCUTS", "HAZARDS", "ONLINE"]:
+	for t in ["CONTROLS", "DRIVING", "ITEMS", "MORE ITEMS", "THE TRACK", "SHORTCUTS", "HAZARDS", "BATTLE", "ONLINE"]:
 		tabs.add_tab(t)
 	tabs.focus_mode = Control.FOCUS_ALL
 	body.add_child(tabs)
@@ -57,7 +57,7 @@ func _ready() -> void:
 	body.add_child(holder)
 	pages = [_controls(), _driving(), _items(["battery", "manhack", "rollermine", "barrel", "gravgun", "canister", "hev",
 		"battery3", "manhack3"]), _items(["cball", "saw", "headcrab", "melon", "hopper", "xenport", "melon3", "supergrav"]),
-		_track(), _shortcuts(), _hazards(), _online()]
+		_track(), _shortcuts(), _hazards(), _battle(), _online()]
 	for p in pages:
 		holder.add_child(p)
 	tabs.tab_changed.connect(_show)
@@ -287,6 +287,20 @@ func _shortcuts() -> Control:
 		"Sink, fall off or get stuck and help comes: the scanner's photo in CT17, a teleport at Black Mesa and Surface Tension, a portal on Xen, the rebels' crane on Highway 17, a Combine teleport at Nova Prospekt, the vortigaunts' green energy in White Forest. In its flash you're back on the road. Drop through a hole in Nova Prospekt's floor (or get shoved in by the guard) and you are in the antlion caves: drive out. Miss a shortcut's jump and you retry from its run-up if it can be made. {respawn} calls it."))
 	v.add_child(_track_card("res://assets/ui/vehicles/jalopy.png", "Wrong way",
 		"Drive back along the road and a red WRONG WAY flashes under the item box, with a beep, until you turn round."))
+	return v
+
+
+func _battle() -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 20)
+	v.add_child(_track_card("res://assets/ui/items/manhack.png", "Frags, not laps",
+		"BATTLE in the main menu: eight racers in an arena. Every hit on another racer is a frag for you; a hit you do yourself takes one away. The most frags when the time is up wins, or the first to the frag limit. Whoever was just hit can not be hit again for two seconds."))
+	v.add_child(_track_card("res://assets/ui/tracks/dm_crossfire.png" if ResourceLoader.exists("res://assets/ui/tracks/dm_crossfire.png") else "res://assets/ui/items/crate.png",
+		"Crossfire", "Half-Life's desert base, built from your own copy of the game: the open yard, the offices at one end, the tunnels under the yard and the bunker at the other. The map on the right is its floor plan; the tunnels are the darker part."))
+	v.add_child(_track_card("res://assets/ui/items/canister.png", "The air strike",
+		"Deep in the bunker a pad glows green when the strike's button works. Drive onto it: the sirens start, a few seconds later the bunker's doors come down, and then everyone left outside is blasted, a frag each for you. Hear the sirens outside? Get into the bunker before the doors shut."))
+	v.add_child(_track_card("res://assets/ui/items/xenport.png", "Items and rescues in an arena",
+		"Manhacks fly round the walls to the nearest racer in front of you, the canister falls on whoever leads, headcrabs jump on the racers nearest to you, and the Xen teleport takes you to the far side of the arena. {respawn} teleports you to a quiet corner when you are stuck."))
 	return v
 
 

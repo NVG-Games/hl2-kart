@@ -144,6 +144,9 @@ engine sound.
 ## Features
 
 - **Split screen** for two to four players on one PC: two on one keyboard, or a gamepad each.
+- **Battle mode:** frags in place of laps, in an arena built from Half-Life's own deathmatch
+  map Crossfire, with its bunker, its sirens and the button that calls an air strike on
+  everyone left outside.
 - **Items** from HL2 supply crates, fourteen of them: a homing manhack, a rollermine, an
   explosive barrel, a HEV battery boost, the gravity gun (it pulls the kart ahead back over
   you), the Citadel's supercharged gravity gun (it blasts the karts in front sky-high), a
@@ -297,6 +300,34 @@ The pause menu lists every player's keys.
 <p align="center"><img src="docs/media/split.jpg" width="720" alt="Split screen for two: Alyx above in a scout car, Gordon below in a muscle car, each with its own position, lap, map and speed"></p>
 
 <a id="track-editor"></a>
+### Battle
+
+**Battle** in the main menu: eight racers in an arena, frags in place of laps. Every hit on
+another racer is a frag for you; a hit you do yourself takes one away, and whoever was just hit
+can not be hit again for two seconds. The battle ends when the time is up (2, 3 or 5 minutes) or
+someone reaches the frag limit (10, 15, 25 or none). Two to four players can fight on one PC
+(Split screen on the Battle screen). Offline only.
+
+The arena is **Crossfire**, Half-Life's desert base, converted on your machine from your own copy
+of Half-Life at three times its size: the yard, the offices, the tunnels under the yard and the
+bunker. Supply crates stand where the map keeps its weapons.
+
+Deep in the bunker a pad glows green when the air strike's button works (25 seconds into a
+battle, then 45 seconds after each strike). Drive onto it and the sirens start. Nine seconds
+later the bunker's doors come down, at fourteen everything outside the bunker is blasted (a
+frag for you for each racer caught), and the doors open again. The line under the item box
+counts the seconds and says whether you are sheltered; the map shows the ground the blast hits.
+
+Computer drivers find their own way round the arena: they fetch crates, hunt with what they
+get, press the button and run for the bunker when the sirens go.
+
+<p align="center"><img src="docs/media/battle.jpg" width="720" alt="Battle in Crossfire: the yard and the bunker with its two towers, the frags box, the scoreboard and the arena's plan"></p>
+
+<p align="center"><img src="docs/media/battle_strike.jpg" width="720" alt="The air strike called: the pad in the bunker's control room counts down, the line under the item box says the player is sheltered, the plan marks the ground the blast hits"></p>
+
+The arena is part of the game's content (content 5): a copy of the game whose content was built
+before battle mode builds it again at its next start.
+
 ### Photo mode
 
 Pause an offline race (alone or in split screen) and pick **Photo mode**. Nothing in the race

@@ -8,6 +8,8 @@ const RESPAWN := 1.8
 
 var model: Node3D
 var index := -1  # same on every peer: the track builds boxes in a fixed order
+## seconds until a smashed crate is back (a battle arena's take longer: a kart can come straight back)
+var respawn := RESPAWN
 var _glow: OmniLight3D
 var _cool := 0.0
 var _t := 0.0
@@ -80,7 +82,7 @@ func net_smash() -> void:
 
 
 func _smash(vel: Vector3) -> void:
-	_cool = RESPAWN
+	_cool = respawn
 	model.visible = false
 	_glow.visible = false
 	# visual gibs, thrown off the surface the crate floats over (a tube wall or ceiling too)

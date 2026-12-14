@@ -161,7 +161,7 @@ func _physics_process(delta: float) -> void:
 			var r := 16.0 - intro_t * 1.2
 			var c := kp - target.global_basis.z * 6.0
 			var p := c + Vector3(cos(a) * r, 4.0 + 5.0 / (1.0 + intro_t), sin(a) * r)
-			global_position = p
+			global_position = _indoors(c + Vector3.UP * 1.2, p)
 			look_at(c + Vector3.UP * 1.2, Vector3.UP)
 			_fwd = -target.global_basis.z
 			_pos = global_position
@@ -169,7 +169,7 @@ func _physics_process(delta: float) -> void:
 			_chase(delta)
 		Mode.ORBIT:
 			_orbit += delta * 0.4
-			var p2 := kp + Vector3(cos(_orbit) * 9.0, 3.5, sin(_orbit) * 9.0)
+			var p2 := _indoors(kp + Vector3.UP * 1.3, kp + Vector3(cos(_orbit) * 9.0, 3.5, sin(_orbit) * 9.0))
 			global_position = global_position.lerp(p2, minf(1.0, delta * 3.0))
 			look_at(kp + Vector3.UP * 1.3, Vector3.UP)
 	_cut_t = maxf(0.0, _cut_t - delta)
@@ -180,6 +180,20 @@ func _physics_process(delta: float) -> void:
 	else:
 		h_offset = 0.0
 		v_offset = 0.0
+
+
+## Where the fly-by or the circling camera stands: at `to`, or in a battle arena (rooms and
+## corridors: a circle round a kart goes through their walls) as far towards it from `from` as
+## nothing solid is in the way. On a circuit it is `to` as ever (the start arch's posts only pass
+## across the picture).
+func _indoors(from: Vector3, to: Vector3) -> Vector3:
+	if target == null or target.battle == null:
+		return to
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, Game.LAYER_WORLD))
+	if hit.is_empty():
+		return to
+	var back := (from - to).normalized()
+	return (hit["position"] as Vector3) + back * minf(0.7, from.distance_to(hit["position"]) * 0.5)
 
 
 func _chase(delta: float) -> void:
@@ -243,6 +257,9 @@ func _chase(delta: float) -> void:
 ## edge it went over), or airborne well below its road before a rescue starts (thrown over a
 ## wall, short of a jump).
 func _drop_floor(k: Kart) -> float:
+	# (a battle arena has floors under its stand-in road, and its rescues take a kart where it is)
+	if k.battle != null:
+		return -INF
 	var g := k.geo()
 	var road_y := g.center[k.route_index].y
 	if k.state == Kart.State.RESPAWN:

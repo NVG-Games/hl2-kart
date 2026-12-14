@@ -246,7 +246,7 @@ class Tape:
 ## Can this race show a replay at all? An ordinary offline race with the player in it, and the
 ## switch in OPTIONS > GAME on.
 static func wanted(r: Node) -> bool:
-	if r.online or r.split or r.demo or r.is_test_drive() or Net.active or Net.dedicated:
+	if r.online or r.split or r.demo or r.is_test_drive() or Net.active or Net.dedicated or r.get("battle") != null:
 		return false
 	return bool(Game.settings.get("finish_replay", true)) and r.player != null and r.player.is_player
 

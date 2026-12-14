@@ -27,13 +27,15 @@ sys.path.insert(0, HERE)
 # circuits built by track_gen.py (tools/circuits/<name>.py); Highway 17 (city17_circuit) is one of them
 # since phase D (tools/build_track.py, its old builder, is legacy)
 CIRCUITS = ["city17_circuit", "ct17", "black_mesa", "xen", "surface_tension", "nova_prospekt", "white_forest"]
+# battle arenas built by arena.py from Half-Life's own deathmatch maps
+ARENAS = ["dm_crossfire"]
 HL1_SKIES = ["desert", "alien1", "xen8", "neb7"]
 STEPS = ["extract", "music", "skies", "tracks", "import", "ui"]
 # share of the total time each step takes (for the progress bar)
 WEIGHTS = {"extract": 30, "music": 1, "skies": 6, "tracks": 31, "import": 22, "ui": 19}
 LABELS = {"extract": "Extracting models, textures, sounds and music", "music": "Indexing the soundtrack",
           "skies": "Building the skies",
-          "tracks": "Building Highway 17, CT17, Black Mesa, Xen, Surface Tension, Nova Prospekt and White Forest",
+          "tracks": "Building Highway 17, CT17, Black Mesa, Xen, Surface Tension, Nova Prospekt, White Forest and the Crossfire arena",
           "import": "Importing everything into Godot",
           "ui": "Rendering portraits, icons and menu pictures"}
 
@@ -197,6 +199,7 @@ def build(a, steps):
             py("hl1_skies.py", *HL1_SKIES)
         elif step == "tracks":
             py("track_gen.py", *CIRCUITS)
+            py("arena.py", *ARENAS)
         elif step == "import":
             run_import(godot)
         elif step == "ui":

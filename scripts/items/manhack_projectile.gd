@@ -1,7 +1,8 @@
 class_name ManhackProjectile
 extends Node3D
 ## npc_manhack as a homing shell: flies along the racing line, then dives
-## onto the next kart ahead.
+## onto the next kart ahead. In a battle arena (no racing line) it goes for the nearest racer in
+## front of whoever let it go, round the walls by the arena's drive grid (Battle.route).
 
 var owner_kart: Kart
 var target: Kart
@@ -13,6 +14,10 @@ var lateral := 0.0
 var model: Node3D
 var _blades: Array = []
 var _snd: AudioStreamPlayer3D
+var _way := PackedVector3Array()  # battle: the grid's route to its target, looked up again every WAY_T seconds
+var _way_t := 0.0
+var _dir := Vector3.FORWARD  # battle: the way it flies on with no target
+const WAY_T := 0.35
 
 
 func launch(k: Kart, r, forced_target: Kart = null) -> void:
@@ -20,6 +25,7 @@ func launch(k: Kart, r, forced_target: Kart = null) -> void:
 	race = r
 	s = k.total_progress + 5.0
 	lateral = k.geo().lateral(k.global_position, k.route_index)
+	_dir = -k.global_basis.z
 	target = forced_target if forced_target else next_ahead(k)
 	model = Game.spawn_model("manhack")
 	model.scale = Vector3.ONE * 1.6
@@ -45,6 +51,20 @@ func launch(k: Kart, r, forced_target: Kart = null) -> void:
 
 
 static func next_ahead(from: Kart) -> Kart:
+	if from.battle != null:
+		# the nearest racer, one in front of the kart counting as nearer than one behind it
+		var pick: Kart = null
+		var pd := 130.0
+		var fwd := -from.global_basis.z
+		for o: Kart in from.battle.karts:
+			if o == from or not is_instance_valid(o) or o.state == Kart.State.RESPAWN:
+				continue
+			var to := o.global_position - from.global_position
+			var d := to.length() * (1.0 if to.normalized().dot(fwd) > 0.0 else 2.2)
+			if d < pd:
+				pd = d
+				pick = o
+		return pick
 	var best: Kart = null
 	var bd := INF
 	for n in from.get_tree().get_nodes_in_group("karts"):
@@ -66,7 +86,9 @@ func _physics_process(delta: float) -> void:
 	var path := owner_kart.track.path
 	var pos := global_position
 	var goal: Vector3
-	if target and is_instance_valid(target) and target.global_position.distance_to(pos) < 30.0:
+	if owner_kart.battle != null:
+		goal = _arena_goal(delta)
+	elif target and is_instance_valid(target) and target.global_position.distance_to(pos) < 30.0:
 		goal = target.global_position + Vector3.UP * 1.0
 	else:
 		s += speed * delta
@@ -110,6 +132,35 @@ func _physics_process(delta: float) -> void:
 			(t as PhysProp).explode()
 			_die(true)
 			return
+
+
+## Where it flies to in an arena: straight at its target once that is near and in sight of it,
+## else a few metres down the grid's route to it; with no target, straight on.
+func _arena_goal(delta: float) -> Vector3:
+	var pos := global_position
+	if target == null or not is_instance_valid(target) or target.state == Kart.State.RESPAWN:
+		target = null
+		return pos + _dir * 20.0
+	var at := target.global_position + Vector3.UP * 1.0
+	_way_t -= delta
+	if _way_t <= 0.0:
+		_way_t = WAY_T
+		var q := PhysicsRayQueryParameters3D.create(pos, at, Game.LAYER_WORLD)
+		if pos.distance_to(at) < 45.0 and get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+			_way = PackedVector3Array()
+		else:
+			_way = owner_kart.battle.route(pos, target.global_position)
+	if _way.size() < 3:
+		return at
+	# the route's point nearest to it, then five metres on
+	var best := 0
+	var bd := INF
+	for i in mini(_way.size(), 12):
+		var d := _way[i].distance_squared_to(pos)
+		if d < bd:
+			bd = d
+			best = i
+	return _way[mini(best + 5, _way.size() - 1)] + Vector3.UP * 1.6
 
 
 func net_hit() -> void:

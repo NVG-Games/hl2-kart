@@ -103,6 +103,12 @@ class Runner:
 		await _check("split_four")
 		menu.setup._close_split()
 		menu.setup.back.emit()
+		# BATTLE: the same screen with a battle's rules and the arenas
+		await get_tree().process_frame
+		menu._open_setup(true)
+		await _check("battle")
+		menu.setup.back.emit()
+		await get_tree().process_frame
 		# TRACK EDITOR's home, each tab (the first-visit card shows on TEMPLATES)
 		menu._open_editor_home()
 		await get_tree().process_frame

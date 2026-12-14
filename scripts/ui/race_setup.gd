@@ -7,6 +7,9 @@ extends Control
 ## TRACKS card (5.3) opens TrackBrowser for the own and downloaded tracks; it shows the picked
 ## custom track's picture (or road outline) and name. SPLIT SCREEN beside START RACE opens the
 ## players screen (SplitSetup) for two to four players on this PC, with the same rules and track.
+## As the BATTLE screen (`battle`, from the main menu's BATTLE): the same racer and vehicle pickers,
+## and for rules the difficulty, the time limit, the frag limit and the arena (Game.ARENAS); START
+## BATTLE and SPLIT SCREEN start a battle (Game.mode).
 
 signal back
 signal start
@@ -39,12 +42,19 @@ var my_card: Button
 var browser: TrackBrowser
 var _racer := 0
 var _vehicle := 0
+## This is the BATTLE screen: arenas and a battle's rules in place of tracks and laps.
+var battle := false
 var _content: Control  # everything of this screen but its shade (hidden under the players screen)
 var _preview: AudioStreamPlayer
 var _preview_tween: Tween
 
 
+func _init(battle_ := false) -> void:
+	battle = battle_
+
+
 func _ready() -> void:
+	Game.mode = "battle" if battle else "race"
 	theme = UiKit.theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -67,14 +77,14 @@ func _ready() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 18)
 	root.add_child(col)
-	col.add_child(UiKit.label("NEW RACE", 34, Color.WHITE, true))
+	col.add_child(UiKit.label("BATTLE" if battle else "NEW RACE", 34, Color.WHITE, true))
 	var main := HBoxContainer.new()
 	main.add_theme_constant_override("separation", 30)
 	main.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(main)
 	main.add_child(_picker_column())
 	main.add_child(_preview_column())
-	col.add_child(_rules_row())
+	col.add_child(_battle_rules_row() if battle else _rules_row())
 	col.add_child(_buttons_row())
 	_track_focus()
 	_racer = _index_of(Game.CHARACTERS, Game.settings["character"])
@@ -322,6 +332,79 @@ func _rules_row() -> Control:
 	return panel
 
 
+## A battle's rules: the difficulty, the time limit and the frag limit, then the arenas' cards
+## (one that this install has not built yet can not be picked) and the picked one's description.
+func _battle_rules_row() -> Control:
+	var panel := PanelContainer.new()
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 28)
+	panel.add_child(h)
+	var d := VBoxContainer.new()
+	# (three rows of buttons where a race has two and a slider: closer together, to the same height)
+	d.add_theme_constant_override("separation", 4)
+	d.custom_minimum_size.x = 270
+	d.add_child(UiKit.section("DIFFICULTY"))
+	var names: Array = []
+	for x in Game.DIFFICULTIES:
+		names.append(x["name"])
+	d.add_child(UiKit.segmented(names, int(Game.settings["difficulty"]), func(i: int): Game.settings["difficulty"] = i))
+	d.add_child(UiKit.section("TIME LIMIT"))
+	var times: Array = Game.BATTLE_TIMES.map(func(s: int) -> String: return "%d MIN" % (s / 60))
+	d.add_child(UiKit.segmented(times, maxi(Game.BATTLE_TIMES.find(int(Game.settings.get("battle_time", 180))), 0),
+		func(i: int): Game.settings["battle_time"] = Game.BATTLE_TIMES[i]))
+	d.add_child(UiKit.section("FRAG LIMIT"))
+	var frags: Array = Game.BATTLE_FRAGS.map(func(n: int) -> String: return str(n) if n > 0 else "NONE")
+	d.add_child(UiKit.segmented(frags, maxi(Game.BATTLE_FRAGS.find(int(Game.settings.get("battle_frags", 15))), 0),
+		func(i: int): Game.settings["battle_frags"] = Game.BATTLE_FRAGS[i]))
+	h.add_child(d)
+	var t := VBoxContainer.new()
+	t.add_theme_constant_override("separation", 8)
+	t.add_child(UiKit.section("ARENA"))
+	var grid := GridContainer.new()
+	grid.columns = clampi(Game.ARENAS.size(), 1, TRACK_COLUMNS)
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	t.add_child(grid)
+	var group := ButtonGroup.new()
+	Game.settings["arena"] = Game.arena_pick()
+	for a: Dictionary in Game.ARENAS:
+		var id: String = a["id"]
+		var b := _pic_card(Game.track_thumb(id), a["short"], TRACK_CARD, group)
+		b.name = "Track_" + id
+		b.button_pressed = Game.settings["arena"] == id
+		if not Game.track_installed(id):
+			b.disabled = true
+			b.tooltip_text = "Not built on this computer yet: run the setup again to add it."
+			b.modulate.a = 0.45
+		b.pressed.connect(func():
+			Game.settings["arena"] = id
+			_refresh_track()
+			Game.play_ui("res://assets/sound/ui/buttonclick.wav", -8.0))
+		b.focus_entered.connect(func(): track_desc.text = _desc_of(id))
+		b.focus_exited.connect(_refresh_track)
+		grid.add_child(b)
+		track_cards.append(b)
+	h.add_child(t)
+	var w := VBoxContainer.new()
+	w.add_theme_constant_override("separation", 8)
+	w.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	w.add_child(UiKit.section("ABOUT THE ARENA"))
+	track_desc = UiKit.label("", 14, UiKit.TEXT_DIM)
+	track_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	track_desc.custom_minimum_size.x = 220
+	w.add_child(track_desc)
+	w.add_child(UiKit.label("Every hit on another racer is a frag. The most frags when the time is up wins, or the first to the limit.", 13, UiKit.TEXT_DIM))
+	(w.get_child(w.get_child_count() - 1) as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	h.add_child(w)
+	_refresh_track()
+	return panel
+
+
+## Can the picked track or arena be started? (An arena this install has not built can not.)
+func can_start() -> bool:
+	return not battle or Game.track_installed(str(Game.settings.get("arena", "")))
+
+
 ## The arrows (keys, a gamepad) round the track cards: along a row and no further at its end (not
 ## off to a far button), and down off the grid to START RACE; from START RACE left to BACK (not up
 ## into the grid, which is nearer) and up to the picked track's card (_refresh_track).
@@ -363,8 +446,12 @@ func _desc_of(id: String) -> String:
 
 ## Description of the picked track; up from START RACE goes to its card.
 func _refresh_track() -> void:
-	var id := str(Game.settings.get("track", ""))
+	var id := str(Game.settings.get("arena" if battle else "track", ""))
 	track_desc.text = _desc_of(id)
+	if start_button:
+		start_button.disabled = not can_start()
+		if split_button:
+			split_button.disabled = not can_start()
 	for b in track_cards:
 		if start_button and (b.name == "Track_" + id or (b == my_card and CustomTracks.is_custom(id))):
 			start_button.focus_neighbor_top = start_button.get_path_to(b)
@@ -472,11 +559,11 @@ func _buttons_row() -> Control:
 	var gap := Control.new()
 	gap.custom_minimum_size.x = 14
 	h.add_child(gap)
-	var hints := PromptBar.new([["{ui_accept} SELECT"], ["{ui_cancel} BACK"], ["{pause} START RACE", "pad"]])
+	var hints := PromptBar.new([["{ui_accept} SELECT"], ["{ui_cancel} BACK"], ["{pause} START BATTLE" if battle else "{pause} START RACE", "pad"]])
 	hints.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hints.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(hints)
-	start_button = UiKit.button("START RACE", 280)
+	start_button = UiKit.button("START BATTLE" if battle else "START RACE", 280)
 	start_button.custom_minimum_size.y = 54
 	start_button.add_theme_font_size_override("font_size", 22)
 	start_button.add_theme_stylebox_override("normal", UiKit.box(Color(UiKit.ORANGE.r, UiKit.ORANGE.g, UiKit.ORANGE.b, 0.85), UiKit.ORANGE, 1, 3, 18))
@@ -499,6 +586,8 @@ func _buttons_row() -> Control:
 
 ## START RACE: the ordinary race, one player (whatever the players screen set up last time).
 func _start_alone() -> void:
+	if not can_start():
+		return
 	Game.locals = []
 	start.emit()
 
@@ -506,7 +595,7 @@ func _start_alone() -> void:
 ## SPLIT SCREEN: the players screen over this one. Its START RACE starts the race (Game.locals),
 ## its BACK comes back here.
 func open_split() -> void:
-	if split != null and is_instance_valid(split):
+	if (split != null and is_instance_valid(split)) or not can_start():
 		return
 	split = SplitSetup.new()
 	split.back.connect(_close_split)

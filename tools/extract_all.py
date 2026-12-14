@@ -71,6 +71,12 @@ HL1_SOUNDS += [
     "barnacle/bcl_tongue1.wav", "barnacle/bcl_bite3.wav", "barnacle/bcl_chew1.wav", "barnacle/bcl_chew2.wav",
     "barnacle/bcl_chew3.wav", "ambience/zapmachine.wav", "debris/bustconcrete1.wav",
 ]
+# the battle arenas (tools/arena.py): Crossfire's air strike (its sirens, the jets, the blast), the
+# button and the bunker's doors
+HL1_SOUNDS += [
+    "ambience/siren.wav", "ambience/jetflyby1.wav", "weapons/mortarhit.wav", "weapons/mortar.wav",
+    "buttons/button3.wav", "buttons/blip1.wav", "doors/doormove6.wav", "doors/doorstop6.wav",
+]
 
 # HL1 set dressing for the Black Mesa, Xen and Surface Tension circuits (valve/models/<name>.mdl)
 HL1_PROPS = [

@@ -131,6 +131,13 @@ var is_player := false
 var controller: Object = null
 var track: Track
 var race: Node = null
+## A battle in an arena (Battle; null in a race): there is no road to follow or lap to count, a
+## rescue puts the kart at one of the arena's spawns, and for `guard_time` seconds after a hit (or
+## after it appears) nothing can hit it again. `last_item` is the item it used last (the battle's
+## feed names what scored).
+var battle: Battle = null
+var guard_time := 0.0
+var last_item := ""
 
 var state := State.NORMAL
 var state_time := 0.0
@@ -800,11 +807,15 @@ func _physics_process(delta: float) -> void:
 		controller.drive(self, delta)
 	elif state == State.FINISHED and controller:
 		controller.drive(self, delta)
-	_update_progress(delta)
+	if battle != null:
+		_battle_progress()
+	else:
+		_update_progress(delta)
 	_update_items(delta)
 	_update_draft(delta)
 	_update_trick(delta)
 	blind_time = maxf(blind_time - delta, 0.0)
+	guard_time = maxf(guard_time - delta, 0.0)
 	crab_immune = maxf(crab_immune - delta, 0.0)
 	hazard_grace = maxf(hazard_grace - delta, 0.0)
 	hazard_lock = maxf(hazard_lock - delta, 0.0)
@@ -825,6 +836,9 @@ var _watch_time := 0.0
 
 
 func _check_respawn(delta: float) -> void:
+	if battle != null:
+		_battle_check(delta)
+		return
 	# the road the kart is tracked on (a branch, or the main loop) decides pits and edges
 	var g := geo()
 	var ri := route_index
@@ -1098,6 +1112,9 @@ func _clear_glide(glide: Vector3) -> Vector3:
 ## standstill (retry_winnable), "after" lands it past the gap, "main" (also for an unwinnable
 ## retry, and any second fall on one pass) gives up on it.
 func _put_back(lift: float, release := true) -> void:
+	if battle != null:
+		_battle_put_back(lift, release)
+		return
 	var p := track.path
 	var r := route
 	var s := fposmod(total_progress - 12.0, p.length)
@@ -1202,6 +1219,42 @@ func run_up_speed(g: TrackPath, u0: float, u1: float) -> float:
 		v = v1
 		u += du
 	return v
+
+
+## In an arena: no lap metres; the stand-in road's nearest sample is kept for what asks for one
+## (the camera, the wake), and the standings read the battle's score.
+func _battle_progress() -> void:
+	route = -1
+	route_index = track.path.closest(global_position, route_index)
+	path_index = route_index
+	total_progress = float(battle.score(self))
+
+
+## An arena's rescues: fallen out of the world, on its roof, or pressed against something for
+## seconds on end (a computer driver that gave up backing off calls the rescuer itself).
+func _battle_check(delta: float) -> void:
+	var fall := global_position.y < float(track.data.get("kill_y", -1e9))
+	if state != State.NORMAL and not fall:
+		return
+	_flip_time = _flip_time + delta if global_basis.y.dot(grav_up) < 0.2 else 0.0
+	_stuck_time = _stuck_time + delta if speed < 1.0 and in_throttle > 0.5 else 0.0
+	if fall or _flip_time > 2.0 or _stuck_time > 4.0:
+		_flip_time = 0.0
+		_stuck_time = 0.0
+		start_respawn(Rescue.SCAN)
+
+
+## Back in the arena at the spawn furthest from everyone (Battle.respawn_place), guarded a moment.
+func _battle_put_back(lift: float, release: bool) -> void:
+	var t := battle.respawn_place(self)
+	global_transform = Transform3D(t.basis, t.origin + t.basis.y * lift)
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	guard_time = maxf(guard_time, Battle.SPAWN_GUARD)
+	if release:
+		freeze = false
+		state = State.NORMAL
+		state_time = 0.0
 
 
 ## The road under the kart: the main loop or the branch it is on.
@@ -1416,6 +1469,9 @@ func blind(seconds: float, delay := 0.0) -> bool:
 ## Out of a Xen portal `metres` further down the road, at speed, never into a jump gap. It
 ## follows the road it is on: along a branch (out past its merge), never into one.
 func teleport_ahead(metres: float) -> void:
+	if battle != null:
+		battle.teleport(self)
+		return
 	var p := track.path
 	var w := p.walk(route, route_pos(), metres, {})
 	var r := int(w.x)
@@ -1603,7 +1659,7 @@ func _update_trick(delta: float) -> void:
 # ---------------------------------------------------------------- damage
 func spin_out(by: Kart = null) -> void:
 	# in multiplayer only the kart's owner decides it was hit
-	if star_time > 0.0 or state == State.RESPAWN or remote:
+	if star_time > 0.0 or state == State.RESPAWN or remote or guard_time > 0.0:
 		return
 	state = State.SPIN
 	state_time = 0.0
@@ -1617,7 +1673,7 @@ func spin_out(by: Kart = null) -> void:
 
 
 func tumble(by: Kart = null, impulse := Vector3.ZERO) -> void:
-	if star_time > 0.0 or state == State.RESPAWN or remote:
+	if star_time > 0.0 or state == State.RESPAWN or remote or guard_time > 0.0:
 		return
 	state = State.TUMBLE
 	state_time = 0.0
@@ -1653,7 +1709,7 @@ func tumble(by: Kart = null, impulse := Vector3.ZERO) -> void:
 ## gun's kart `by` and dropped behind it (_hold_tick). The beam takes a kart off a crane's magnet
 ## too (the gun never fires for nothing). Only its owner decides (never on a proxy).
 func pulled(by: Kart) -> void:
-	if star_time > 0.0 or state == State.RESPAWN or remote or _held_by != null:
+	if star_time > 0.0 or state == State.RESPAWN or remote or _held_by != null or guard_time > 0.0:
 		return
 	_magnet = null
 	spin_out(by)
@@ -1738,7 +1794,7 @@ func _magnet_tick(st: PhysicsDirectBodyState3D) -> void:
 ## by `push`, well past a tumble's limits (it may come down off its road: the scanner then comes),
 ## tumbling for a while. Only its owner decides.
 func blasted(by: Kart, push: Vector3) -> void:
-	if star_time > 0.0 or state == State.RESPAWN or remote:
+	if star_time > 0.0 or state == State.RESPAWN or remote or guard_time > 0.0:
 		return
 	state = State.TUMBLE
 	state_time = 0.0

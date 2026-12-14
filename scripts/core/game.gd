@@ -84,6 +84,17 @@ const TRACKS := [
 		"desc": "Episode Two's forest: trains beside and over the road, the see-saw bridge, a Combine column overhead, the sawmill. Shortcuts: the logging trail, the shed."},
 ]
 
+## The battle arenas (tools/arena.py builds each from one of Half-Life's own deathmatch maps, on
+## the player's machine): entries like TRACKS', listed on the BATTLE screen. An arena is a "bsp"
+## track whose data has "mode": "battle" (the drive grid, the spawns, the arena's gadget).
+const ARENAS := [
+	{"id": "dm_crossfire", "name": "Crossfire", "short": "CROSSFIRE", "rescue": "teleport", "mode": "battle",
+		"desc": "Half-Life's desert base: the yard between the offices and the bunker, the tunnels under it, and deep in the bunker the button that calls an air strike on everyone left outside."},
+]
+## A battle's time limits (seconds) and frag limits (0: none) to pick from.
+const BATTLE_TIMES := [120, 180, 300]
+const BATTLE_FRAGS := [10, 15, 25, 0]
+
 const DIFFICULTIES := [
 	{"name": "EASY", "max_speed": 27.0, "ai_skill": 0.82},
 	{"name": "NORMAL", "max_speed": 31.0, "ai_skill": 0.92},
@@ -126,6 +137,10 @@ var settings := {
 	"show_minimap": true,
 	"controls_card": true,  # HOW TO DRIVE (DriveCard) while a race loads and counts down
 	"finish_replay": true,  # the finish shown again before the results (FinishReplay)
+	# battle (Battle): the arena, the time limit in seconds and the frag limit (0: none)
+	"arena": "dm_crossfire",
+	"battle_time": 180,
+	"battle_frags": 15,
 	"tutorial_seen": false,
 	"check_updates": true,
 	# controls (InputPrompts, InputBindings)
@@ -174,6 +189,9 @@ var test_drive := {}
 ## more entries make the next offline race a split-screen one; empty (or one) is an ordinary race.
 ## Not saved: the players screen fills it (settings.split_players keeps their last picks).
 var locals: Array = []
+## What the next offline race is: "race" (laps on a circuit) or "battle" (frags in an arena:
+## Battle). Not saved: NEW RACE and BATTLE set it, and going online or back to the menu clears it.
+var mode := "race"
 
 ## The open track editor session (EditorSession): its document and undo history survive the test
 ## drive's scene changes.
@@ -250,6 +268,9 @@ func track(id: String) -> Dictionary:
 	for t in TRACKS:
 		if t["id"] == id:
 			return t
+	for t in ARENAS:
+		if t["id"] == id:
+			return t
 	if CustomTracks.is_custom(id):
 		var m := CustomTracks.meta(id)
 		if not m.is_empty():
@@ -302,6 +323,19 @@ func track_pick() -> String:
 		if track_installed(t["id"]):
 			return t["id"]
 	return TRACKS[0]["id"]
+
+
+## The arena to show as picked: settings.arena when this install has built it, else the first one
+## that is built (the first of all when none is).
+func arena_pick() -> String:
+	var id := str(settings.get("arena", ""))
+	for t in ARENAS:
+		if t["id"] == id and track_installed(id):
+			return id
+	for t in ARENAS:
+		if track_installed(t["id"]):
+			return t["id"]
+	return ARENAS[0]["id"]
 
 
 func track_index(id: String) -> int:

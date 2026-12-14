@@ -9,6 +9,9 @@ extends CanvasLayer
 ## In a split-screen race (Race.split) there is one Hud a player, in its view (Mode.VIEW: that
 ## player's counters, item, messages and prompts, with its own device's keys), and one over the
 ## whole screen (Mode.OVERLAY: the pause menu, each player's keys beside it, and the results).
+## In a battle (Race.battle) the LAP box counts FRAGS, TIME counts down, the standings are the
+## scoreboard, a feed under TIME says who hit whom, the map is the arena's plan and the line under
+## the item box tells of the arena's air strike.
 
 ## FULL: the whole Hud of an ordinary race. VIEW: one split-screen player's, inside its view.
 ## OVERLAY: what the split-screen players share, over every view.
@@ -54,6 +57,9 @@ var big_t := 0.0
 ## a smaller line under the big message for what the driving earns (SLIPSTREAM!, TRICK!): flair()
 var flair_lbl: Label
 var _flair_t := 0.0
+## a battle's feed under the TIME box: who scored on whom, newest at the foot
+var feed_box: VBoxContainer
+var _feed_seen := -1
 const FLAIR_TIME := 1.1
 const SLIP_BLUE := Color8(150, 220, 255, 235)
 ## the big message's type size, for a message that fits its box (big_text sets a longer one smaller)
@@ -143,6 +149,9 @@ func setup(r, mode_ := Mode.FULL, view: SplitView = null) -> void:
 	_build_big()
 	_build_flair()
 	_build_rescue_hint()
+	if race.battle != null:
+		_build_feed()
+		race.battle.fragged.connect(_on_frag)
 	if mode == Mode.VIEW:
 		_build_tag()
 		# (one view draws every item's model once; the others share what it loaded)
@@ -219,6 +228,77 @@ func flair(text: String, color := Hl2Style.BRIGHT) -> void:
 	flair_lbl.modulate.a = 1.0
 	flair_lbl.scale = Vector2(1.35, 1.35)
 	_flair_t = FLAIR_TIME
+
+
+## A battle's feed: up to Battle.FEED_MAX lines under the TIME box, right-aligned.
+func _build_feed() -> void:
+	feed_box = VBoxContainer.new()
+	feed_box.anchor_left = 1.0
+	feed_box.anchor_right = 1.0
+	feed_box.offset_left = -16 * U - 420
+	feed_box.offset_right = -16 * U
+	feed_box.offset_top = 40 * U
+	feed_box.add_theme_constant_override("separation", 1)
+	feed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(feed_box)
+	for i in Battle.FEED_MAX:
+		var l := Hl2Style.label("", 7.5 * U, Color.WHITE)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		l.label_settings.outline_size = 5
+		l.label_settings.outline_color = Color(0, 0, 0, 0.7)
+		l.visible = false
+		feed_box.add_child(l)
+
+
+## "ALYX  »  BARNEY  ·  MANHACK", a line a hit, each fading after Battle.FEED_TIME; this Hud's own
+## racer's lines in the HUD's yellow.
+func _update_feed() -> void:
+	var feed: Array = race.battle.feed
+	var now := Time.get_ticks_msec()
+	var mine := _kart()
+	for i in feed_box.get_child_count():
+		var l := feed_box.get_child(i) as Label
+		var e: Dictionary = feed[i] if i < feed.size() else {}
+		var age: float = (now - int(e.get("at", 0))) * 0.001 if not e.is_empty() else INF
+		l.visible = age < Battle.FEED_TIME
+		if not l.visible:
+			continue
+		var by: Kart = e["by"]
+		var victim: Kart = e["victim"]
+		var vn := _racer_name(victim)
+		if by == null or not is_instance_valid(by):
+			l.text = "%s  WAS HIT" % vn
+		elif by == victim:
+			l.text = "%s  HIT ITSELF" % vn
+		else:
+			var item := str(e.get("item", ""))
+			var with := "  ·  " + str(Items.INFO[item]["name"]).trim_prefix("3x ") if Items.INFO.has(item) else ""
+			if item == "airstrike":
+				with = "  ·  AIR STRIKE"
+			l.text = "%s  »  %s%s" % [_racer_name(by), vn, with]
+		l.label_settings.font_color = Hl2Style.BRIGHT if by == mine or victim == mine else Color(1, 1, 1, 0.9)
+		l.modulate.a = clampf(Battle.FEED_TIME - age, 0.0, 1.0)
+
+
+static func _racer_name(k: Kart) -> String:
+	if k == null or not is_instance_valid(k):
+		return "?"
+	return str(k.char_data.get("short", k.char_data.get("name", k.character_id))).to_upper()
+
+
+## A hit in a battle that is this Hud's racer's business: its own frag, or it was hit.
+func _on_frag(by: Kart, victim: Kart, _item: String) -> void:
+	var mine := _kart()
+	if mine == null or flair_lbl == null:
+		return
+	if by == mine and victim != mine:
+		flair("FRAG!  %s" % _racer_name(victim))
+		if mine.is_player:
+			Game.play_ui("res://assets/sound/buttons/button17.wav", -5.0)
+	elif victim == mine and by == mine:
+		flair("YOUR OWN  -1", WRONG_RED)
+	elif victim == mine and by != null:
+		flair("HIT BY %s" % _racer_name(by), WRONG_RED)
 
 
 func _build_rescue_hint() -> void:
@@ -344,11 +424,13 @@ func _build_counters() -> void:
 	# same inset on both sides
 	var tf := Hl2Style.text_font(true)
 	var col := maxf(54.0, PAD + _w(tf, "POSITION", 8.5 * U) + LABEL_GAP)
-	_counter_w = ceilf(col + _w(Hl2Style.numbers_font(), "8", 30 * U) + OF_GAP + _w(tf, "/8", 10 * U) + PAD)
+	# (a battle's FRAGS run to two digits, of a two-digit limit)
+	var widest: Array = ["88", "/88"] if race.battle != null else ["8", "/8"]
+	_counter_w = ceilf(col + _w(Hl2Style.numbers_font(), widest[0], 30 * U) + OF_GAP + _w(tf, widest[1], 10 * U) + PAD)
 	var a := _counter(16, _counter_w, "POSITION", col)
 	pos_num = a[0]
 	pos_of = a[1]
-	var b := _counter(16 + _counter_w + 12, _counter_w, "LAP", col)
+	var b := _counter(16 + _counter_w + 12, _counter_w, "FRAGS" if race.battle != null else "LAP", col)
 	lap_num = b[0]
 	lap_of = b[1]
 	var c := _counter(16, 118, "MPH", maxf(54.0, PAD + _w(tf, "MPH", 8.5 * U) + LABEL_GAP), true)
@@ -605,8 +687,31 @@ func _update_fork_hint(k: Kart, delta: float) -> void:
 
 
 func _update_notice(k: Kart, delta: float) -> void:
-	_update_fork_hint(k, delta)
 	var ls := _notice_lbl.label_settings
+	if race.battle != null:
+		# an arena has no way to go wrong and no forks: the line is the air strike's
+		var st: BattleStrike = race.battle.strike
+		var n: Array = st.notice_for(k) if st != null and race.racing else ["", Color.WHITE, false]
+		# the first seconds of a battle: what it is about
+		if str(n[0]) == "" and race.racing and race.battle.started and not race.battle.over \
+				and race.battle.time_limit - race.battle.time_left < 7.0:
+			n = ["HIT THE OTHER RACERS: A FRAG A HIT", Hl2Style.BRIGHT, false]
+		_notice.visible = str(n[0]) != ""
+		if _notice.visible:
+			_notice_lbl.text = str(n[0])
+			ls.font_color = n[1]
+			# (as large as the line fits its box, up to the size of a shortcut's name)
+			var wide := ls.font.get_string_size(str(n[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(10.5 * U)).x
+			ls.font_size = int(10.5 * U * minf(1.0, (_notice.size.x - 10.0 * U) / maxf(wide, 1.0)))
+			_notice.modulate.a = 1.0 if not bool(n[2]) or fmod(Time.get_ticks_msec() * 0.001, 0.5) < 0.32 else 0.35
+			if bool(n[2]) and k.is_player:
+				_wrong_beep -= delta
+				if _wrong_beep <= 0.0:
+					_wrong_beep = 1.0
+					Game.play_ui("res://assets/sound/" + ("buttons/button19.wav" if Game.stream("buttons/button19.wav") \
+						else "hl1/fvox/beep.wav"), -6.0)
+		return
+	_update_fork_hint(k, delta)
 	var wrong := _update_wrong_way(k, delta)
 	if race.online and InputPrompts.is_controller_lost():
 		_notice.visible = true
@@ -728,9 +833,10 @@ func _build_pause() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 10
 	v.add_child(gap)
+	var what := "BATTLE" if race.battle != null else "RACE"
 	var entries := [
-		["RESUME RACE", _toggle_pause],
-		["RESTART RACE", func(): race.restart()],
+		["RESUME " + what, _toggle_pause],
+		["RESTART " + what, func(): race.restart()],
 		["PHOTO MODE", _open_photo],
 		["OPTIONS", _open_options],
 		["QUIT TO MAIN MENU", func(): race.to_menu()],
@@ -1000,7 +1106,10 @@ func _process(delta: float) -> void:
 		return
 	var total: int = race.karts.size()
 	_set_counter(pos_num, pos_of, str(k.place), "/%d" % total)
-	if race.free_drive():
+	if race.battle != null:
+		var limit: int = race.battle.frag_limit
+		_set_counter(lap_num, lap_of, str(race.battle.score(k)), "/%d" % limit if limit > 0 else "")
+	elif race.free_drive():
 		# a test drive from "here": no lap count, only the laps driven
 		_set_counter(lap_num, lap_of, str(maxi(k.lap + 1, 1)), "")
 	else:
@@ -1012,7 +1121,14 @@ func _process(delta: float) -> void:
 	var t: float = race.race_time if race.racing or race._phase == "done" else 0.0
 	if k.finished:
 		t = k.finish_time
+	if race.battle != null:
+		# a battle's clock runs down
+		t = race.battle.time_left
+		time_lbl.label_settings.font_color = WRONG_RED if t <= Battle.HURRY and race.battle.started and not race.battle.over \
+			and fmod(t, 1.0) > 0.5 else Hl2Style.FG_TEXT
 	time_lbl.text = "%d:%05.2f" % [int(t / 60.0), fmod(t, 60.0)]
+	if feed_box != null:
+		_update_feed()
 	# AUX POWER: drift charge (blue -> orange) or remaining boost
 	var fill := 0.0
 	var col := Hl2Style.FG
@@ -1137,7 +1253,8 @@ func _update_standings() -> void:
 		var l := row.get_child(0) as Label
 		row.visible = true
 		var who: String = k.nick if race.online and k.nick != "" else k.char_data.get("name", k.character_id)
-		l.text = " %d  %s" % [k.place, who]
+		# (a battle's scoreboard: the frags where a race has the place)
+		l.text = " %d  %s" % [race.battle.score(k) if race.battle != null else k.place, who]
 		var me: bool = k == mine
 		var col := Hl2Style.BRIGHT if me else Color(1, 1, 1, 0.75)
 		var bg := Hl2Style.BG
@@ -1182,10 +1299,20 @@ func show_results(karts: Array) -> void:
 	v.size = Vector2(760, 600)
 	v.add_theme_constant_override("separation", 6)
 	box.add_child(v)
-	v.add_child(Hl2Style.label("RACE RESULTS", 34, Hl2Style.BRIGHT))
+	var fight: Battle = race.battle
+	v.add_child(Hl2Style.label("BATTLE RESULTS" if fight != null else "RACE RESULTS", 34, Hl2Style.BRIGHT))
 	var sorted := karts.duplicate()
 	sorted.sort_custom(func(a, b): return a.place < b.place)
 	var pts := [15, 12, 10, 8, 6, 4, 2, 1]
+	if fight != null:
+		# what the two numbers are, over their columns
+		var head := HBoxContainer.new()
+		for cell in [["", 60], ["", 52 if race.split else 0], ["", 380], ["FRAGS", 150], ["TIMES HIT", 150]]:
+			if int(cell[1]) > 0:
+				var hl := Hl2Style.label(str(cell[0]), 16, Color(1, 1, 1, 0.6))
+				hl.custom_minimum_size.x = cell[1]
+				head.add_child(hl)
+		v.add_child(head)
 	for k in sorted:
 		var row := HBoxContainer.new()
 		var me: bool = k == race.player
@@ -1208,6 +1335,13 @@ func show_results(karts: Array) -> void:
 		var b := Hl2Style.label(who, 24, c)
 		b.custom_minimum_size.x = 380
 		row.add_child(b)
+		if fight != null:
+			for val: int in [fight.score(k), int(fight.deaths.get(k, 0))]:
+				var num := Hl2Style.label(str(val), 24, c)
+				num.custom_minimum_size.x = 150
+				row.add_child(num)
+			v.add_child(row)
+			continue
 		var tt: String = "%d:%05.2f" % [int(k.finish_time / 60.0), fmod(k.finish_time, 60.0)] if k.finished else "--:--.--"
 		var d := Hl2Style.label(tt, 24, c)
 		d.custom_minimum_size.x = 150 if race.split else 200
@@ -1220,7 +1354,7 @@ func show_results(karts: Array) -> void:
 	sp.custom_minimum_size.y = 30
 	v.add_child(sp)
 	var drive: bool = race.is_test_drive()
-	var again := UiKit.menu_item("DRIVE AGAIN" if drive else "RACE AGAIN")
+	var again := UiKit.menu_item("DRIVE AGAIN" if drive else ("BATTLE AGAIN" if fight != null else "RACE AGAIN"))
 	again.pressed.connect(func(): race.restart())
 	v.add_child(again)
 	var menu := UiKit.menu_item("BACK TO EDITOR" if drive else "MAIN MENU")

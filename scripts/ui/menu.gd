@@ -14,7 +14,7 @@ const BG_SECONDS := 18.0
 const EDITOR_SCENE := "res://scenes/editor.tscn"
 const RACE_SCENE := "res://scenes/race.tscn"
 ## TRACK EDITOR's place in the column (after CREATE SERVER)
-const EDITOR_ITEM := 3
+const EDITOR_ITEM := 4
 
 ## The command line's --editor was acted on (once per run)
 static var _args_done := false
@@ -187,13 +187,14 @@ func _build_items() -> void:
 	items.anchor_top = 1.0
 	items.anchor_bottom = 1.0
 	items.offset_left = 120
-	items.offset_top = -500
+	items.offset_top = -548
 	items.offset_right = 700
 	items.offset_bottom = -110
 	items.add_theme_constant_override("separation", 18)
 	root.add_child(items)
 	var entries := [
 		["NEW RACE", _open_setup],
+		["BATTLE", _open_setup.bind(true)],
 		["FIND SERVERS", _open_browser],
 		["CREATE SERVER", _open_create],
 		["TRACK EDITOR", _open_editor_home],
@@ -323,16 +324,18 @@ func _open(d: Dialog) -> void:
 			(items.get_child(0) if last == null or not is_instance_valid(last) else last).grab_focus())
 
 
-func _open_setup() -> void:
-	setup = RaceSetup.new()
+## NEW RACE, or with `battle` the BATTLE screen (the same screen with a battle's rules and arenas).
+func _open_setup(battle := false) -> void:
+	setup = RaceSetup.new(battle)
 	root.add_child(setup)
 	_set_menu_visible(false)
 	setup.back.connect(func():
 		Game.save_settings()
+		Game.mode = "race"
 		setup.queue_free()
 		setup = null
 		_set_menu_visible(true)
-		(items.get_child(0) as Control).grab_focus())
+		(items.get_child(1 if battle else 0) as Control).grab_focus())
 	setup.start.connect(_go_race)
 	setup.focus_default.call_deferred()
 
@@ -344,7 +347,7 @@ func _go_race() -> void:
 	Game.save_settings()
 	Game.play_ui("res://assets/sound/buttons/combine_button1.wav", -2.0)
 	Game.stop_music()
-	var id := str(Game.settings.get("track", ""))
+	var id := str(Game.settings.get("arena" if Game.mode == "battle" else "track", ""))
 	var prep := CustomTracks.is_custom(id) and id != CustomTracks.EDIT_ID and not CustomTracks.is_prepared(id)
 	var cover := _cover("PREPARING TRACK..." if prep else "LOADING...")
 	var tw := create_tween()

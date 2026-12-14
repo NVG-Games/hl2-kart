@@ -1,7 +1,7 @@
 extends Node
 ## Renders menu art: portraits, vehicle and item icons (transparent PNG) and in-game
 ## background stills at the window resolution (run with --resolution 1920x1080).
-## usage: godot --path . res://tests/render_ui_assets.tscn -- [icons|backgrounds|tracks|all]
+## usage: godot --path . res://tests/render_ui_assets.tscn -- [icons|backgrounds|tracks|arenas|all]
 
 const OUT := "res://assets/ui/"
 ## Where on each lap (fraction) the menu background still is taken.
@@ -21,7 +21,9 @@ func _ready() -> void:
 	mode = a[0] if a.size() > 0 else "all"
 	if mode == "tracks" or mode == "all":
 		await _track_thumbs()
-	if mode == "tracks":
+	if mode == "tracks" or mode == "all" or mode == "arenas":
+		await _arena_thumbs()
+	if mode == "tracks" or mode == "arenas":
 		get_tree().quit()
 		return
 	if mode != "backgrounds":
@@ -218,6 +220,68 @@ func _track_thumbs() -> void:
 		for f in 3:
 			await get_tree().process_frame
 	Game.settings["track"] = keep
+
+
+## Menu card for every battle arena this machine has built: its yard from above one end, looking
+## at the middle of it.
+func _arena_thumbs() -> void:
+	await get_tree().process_frame
+	var keep: String = Game.settings.get("arena", "")
+	var demo_was = Game.settings.get("demo", false)
+	Game.settings["demo"] = true
+	Game.mode = "battle"
+	for ar in Game.ARENAS:
+		if not Game.track_installed(ar["id"]):
+			continue
+		Game.settings["arena"] = ar["id"]
+		var r: Node = load("res://scenes/race.tscn").instantiate()
+		get_tree().root.add_child(r)
+		var c := Camera3D.new()
+		c.fov = 62.0
+		c.far = 9000.0
+		get_tree().root.add_child(c)
+		while r.get("karts") == null or r.karts.is_empty():
+			await get_tree().process_frame
+		for f in 30:
+			await get_tree().process_frame
+		while r.get("_card") != null:
+			await get_tree().process_frame
+		await get_tree().create_timer(0.5).timeout
+		r.hud.visible = false
+		if r.hud.get("root"):
+			r.hud.root.visible = false
+		# over the yard's stand-in road, from its far side towards the air strike's bunker (or its middle)
+		var p: TrackPath = r.track.path
+		var mid := Vector3.ZERO
+		for q in p.center:
+			mid += q / p.n
+		var aim: Vector3 = mid
+		if r.battle and r.battle.strike:
+			aim = Vector3(r.battle.strike.pad.x, mid.y, r.battle.strike.pad.z)
+		var away := mid - aim
+		away.y = 0.0
+		away = away.normalized() if away.length() > 1.0 else Vector3.BACK
+		c.global_position = mid + away * 34.0 + Vector3.UP * 15.0 + away.cross(Vector3.UP) * 10.0
+		c.look_at(mid.lerp(aim, 0.55) + Vector3.UP * 5.0, Vector3.UP)
+		c.current = true
+		for f in 4:
+			await get_tree().process_frame
+		var img := get_viewport().get_texture().get_image()
+		var w := img.get_width()
+		var h := img.get_height()
+		var cw := mini(w, int(h * 1.5))
+		img = img.get_region(Rect2i((w - cw) / 2, 0, cw, h))
+		img.resize(480, 320, Image.INTERPOLATE_LANCZOS)
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT + "tracks"))
+		img.save_png(ProjectSettings.globalize_path(OUT + "tracks/%s.png" % ar["id"]))
+		print("arena card ", ar["id"])
+		r.queue_free()
+		c.queue_free()
+		for f in 3:
+			await get_tree().process_frame
+	Game.mode = "race"
+	Game.settings["arena"] = keep
+	Game.settings["demo"] = demo_was
 
 
 func _leader() -> Kart:

@@ -5,6 +5,9 @@ extends Node3D
 ## the start (net_begin) and the results (net_results). Split screen (Game.locals, offline only):
 ## two to four players of this PC each get a kart, a view (SplitView: its own camera and Hud) and
 ## their own controls (LocalPlayers); `hud` is then the shared overlay (pause menu, results).
+## A battle (Game.mode "battle", offline only): the track is an arena and `battle` (Battle) has the
+## rules in place of laps: frags, a time limit, the arena's gadget; the karts' computer drivers
+## are BattleAI, and the end comes for everyone at once (_battle_over).
 
 signal standings_changed
 
@@ -44,6 +47,8 @@ var hud: Hud
 ## Split screen: on, this PC's human karts in player order and their views (SplitView). In an
 ## ordinary race `split` is false and both are empty (`player` is the one human kart).
 var split := false
+## The battle's rules while this race is one (Battle), else null.
+var battle: Battle
 var locals: Array[Kart] = []
 var views: Array[SplitView] = []
 var _split_layer: CanvasLayer
@@ -109,15 +114,25 @@ func _ready() -> void:
 	# split screen: offline races only (never the editor's test drive, the demo or a dedicated server)
 	var lp: Array = [] if online or demo or is_test_drive() or Net.dedicated or Net.active else LocalPlayers.players()
 	split = lp.size() >= 2
+	# a battle in an arena: offline only, never the editor's test drive
+	var battle_mode := Game.mode == "battle" and not online and not Net.active and not Net.dedicated and not is_test_drive()
 	track = Track.new()
 	add_child(track)
 	track.split_views = lp.size() if split else 0
-	track.build(str(Game.race_setting("track")))
+	track.build(str(Game.settings.get("arena", "")) if battle_mode else str(Game.race_setting("track")))
 	# a track that could not be built never reaches the karts (a null path): offline back to
 	# the menu (a test drive: to the editor), online the server hears why (Net.track_failed)
 	if track.build_failed != "" or track.path == null:
 		_build_failed(track.build_failed)
 		return
+	if battle_mode:
+		if str(track.data.get("mode", "")) != "battle":
+			_build_failed("The arena is not built on this computer yet: run the setup again to add it.")
+			return
+		battle = Battle.new()
+		add_child(battle)
+		battle.setup(self, track)
+		battle.ended.connect(_battle_over)
 	if online:
 		_spawn_net_karts()
 	elif split:
@@ -125,6 +140,8 @@ func _ready() -> void:
 		_spawn_split_karts(lp)
 	else:
 		_spawn_karts()
+	if battle:
+		battle.add_karts(karts)
 	_countdown = 0.0
 	_phase = "wait" if online else "intro"
 	if is_test_drive():
@@ -399,12 +416,20 @@ func _spawn_karts() -> void:
 			player = k
 		else:
 			var sk: float = diff["ai_skill"] * randf_range(0.93, 1.03)
-			k.controller = AIController.new(sk, i * 101 + 7)
+			k.controller = _bot(sk, i * 101 + 7)
 		_place_on_grid(k)
 		k.got_hit.connect(_on_kart_hit)
 		karts.append(k)
 	if player == null:
 		player = karts[-1]
+
+
+## A computer driver for this race: one that follows the racing line, or in a battle one that
+## finds its way round the arena.
+func _bot(skill: float, seed_v: int) -> RefCounted:
+	if battle != null:
+		return BattleAI.new(skill, seed_v)
+	return AIController.new(skill, seed_v)
 
 
 ## Split screen: computer drivers at the front of the grid, this PC's players behind them in
@@ -427,7 +452,7 @@ func _spawn_split_karts(lp: Array) -> void:
 	var bots := 8 - n
 	for i in bots:
 		var b := _add_kart(str(order[i % order.size()]), i, false, str(rides[i]))
-		b.controller = AIController.new(float(diff["ai_skill"]) * randf_range(0.93, 1.03), i * 101 + 7)
+		b.controller = _bot(float(diff["ai_skill"]) * randf_range(0.93, 1.03), i * 101 + 7)
 	for i in n:
 		var e: Dictionary = lp[i]
 		var k := _add_kart(str(e.get("character", "alyx")), bots + i, true, str(e.get("vehicle", "buggy")))
@@ -671,6 +696,8 @@ func _physics_process(delta: float) -> void:
 					drive_card.leave()
 					drive_card = null
 				race_time = maxf(clock, 0.0) if shared else 0.0
+				if battle:
+					battle.start()
 				CrowdDirector.notify(get_tree(), &"start", track.path.center[0])
 				Game.play_ui("res://assets/sound/npc/overwatch/radiovoice/off4.wav", -2.0)
 				Game.play_ui("res://assets/sound/buttons/combine_button7.wav", 0.0)
@@ -769,6 +796,13 @@ func _bump_karts() -> void:
 
 
 func _update_standings() -> void:
+	if battle != null:
+		# a battle's places: by frags (Battle.order)
+		var by_frags := battle.order()
+		for i in by_frags.size():
+			by_frags[i].place = i + 1
+		standings_changed.emit()
+		return
 	var sorted := karts.duplicate()
 	sorted.sort_custom(func(a: Kart, b: Kart) -> bool:
 		if a.finished != b.finished:
@@ -786,7 +820,7 @@ func _update_standings() -> void:
 
 
 func on_lap(k: Kart) -> void:
-	if not racing and _phase != "done":
+	if battle != null or (not racing and _phase != "done"):
 		return
 	if k.lap <= 0:
 		# a test drive from "here": its first lap is timed from the line
@@ -972,7 +1006,44 @@ func on_trick(k: Kart, n: int, _flight: float) -> void:
 		Game.play_ui("res://assets/sound/buttons/button9.wav", -5.0)
 
 
+## The battle is over (Battle.finish: the time is up, or someone has the frags): every kart
+## rolls to a stop, each view circles its kart and says who won, and the results follow.
+func _battle_over() -> void:
+	if _phase == "done" or _leaving:
+		return
+	_phase = "done"
+	_update_standings()
+	InputPrompts.stop_rumble()
+	for k in karts:
+		if k.state == Kart.State.RESPAWN:
+			k._put_back(Kart.PUT_LIFT)  # (its rescue ends here: on its wheels at a spawn)
+		k.finished = true
+		k.finish_time = race_time
+		k.state = Kart.State.FINISHED
+	for c in cameras():
+		c.mode = RaceCamera.Mode.ORBIT
+	var winner: Kart = battle.order()[0]
+	var name_of := str(winner.char_data.get("name", winner.character_id)).to_upper()
+	var best := 99
+	for hk in humans():
+		best = mini(best, hk.place)
+		var h := hud_of(hk)
+		if h:
+			h.big_text("YOU WIN!" if hk == winner else "%s WINS" % name_of, 4.0)
+		hk.rumble(0.5 if hk == winner else 0.3, 0.5 if hk == winner else 0.3, 0.5)
+		hk.audio.say("win" if hk.place <= 3 else "hurt", true)
+	if humans().is_empty() and hud:
+		hud.big_text("%s WINS" % name_of, 4.0)
+	Game.play_ui("res://assets/sound/friends/friend_join.wav", 0.0)
+	Game.stop_music()
+	Game.set_music_rate(1.0)
+	Game.play_track("hl2_song23_suitsong3" if best <= 3 else "hl2_song26", "once")
+	get_tree().create_timer(5.0, false).timeout.connect(_show_results)
+
+
 func _on_kart_hit(k: Kart, by: Kart) -> void:
+	if battle != null:
+		battle.on_hit(k, by if is_instance_valid(by) else null)
 	CrowdDirector.notify(get_tree(), &"hit", k.global_position, k, by if is_instance_valid(by) else null)
 	if by and is_instance_valid(by) and by != k:
 		by.audio.say("hit")
@@ -998,6 +1069,7 @@ func to_menu() -> void:
 	_fast_forward(false)
 	Game.test_drive = {}
 	Game.locals = []  # (a split-screen race is set up anew on the players screen)
+	Game.mode = "race"  # (and a battle on the BATTLE screen)
 	if online:
 		Net.leave()
 	get_tree().change_scene_to_file(MAIN_SCENE)
