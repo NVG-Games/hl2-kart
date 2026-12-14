@@ -18,6 +18,25 @@ All notable changes to Half-Life 2: Kart. Versions follow [semantic versioning](
 - The pause menu covers every view and lists each player's keys. A finish shows in the player's
   own view and the results come when the last player of the PC is in. Each pad buzzes for its own
   player, and a pad that goes away pauses the race and says whose it was.
+- Slipstream: right behind another racer, both at speed, streaks of air fly past the kart and
+  the AUX POWER box fills blue; after about two seconds in the tow the kart gets a boost
+  (SLIPSTREAM!) and the next one can charge four seconds later. The computer drivers get it by
+  the same rule.
+- Tricks: in the air (off a jump, a ledge, a crest) the drift button turns the vehicle once
+  round: a flip, or a roll or a spin to the side it steers. Every trick that came round before
+  the landing earns a boost there (TRICK!, DOUBLE TRICK!, TRIPLE TRICK!); a landing in the
+  middle of one earns nothing, and a drift's hop is no trick. Computer drivers turn tricks of
+  their own, and online everyone sees everyone's.
+- The race music plays 12 % faster from the moment the player starts the final lap.
+- Finish replay: a second and a half after the player's kart crosses the line, the last four
+  seconds before it are shown again from two trackside cameras, in slow motion over the line,
+  with the engines and the spectators; then the results. Any press skips it, and OPTIONS >
+  GAME > Finish replay turns it off. Offline races with one player only.
+- Photo mode, in the pause menu of an offline race (alone, in split screen, in the editor's
+  test drive): a free camera with the mouse and keyboard or a pad, tilt and zoom, six filters,
+  a soft background with the focus on the racer in the middle of the picture, a jump to a
+  three-quarter view of each racer, and a PNG without any panels in Pictures/HL2 Kart.
+- HOW TO PLAY > DRIVING explains the slipstream and the tricks.
 
 ### Changed
 - A computer driver keeps pace with the player nearest to it along the road (with one player

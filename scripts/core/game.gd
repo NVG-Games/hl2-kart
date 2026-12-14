@@ -125,6 +125,7 @@ var settings := {
 	"menu_music": "random",
 	"show_minimap": true,
 	"controls_card": true,  # HOW TO DRIVE (DriveCard) while a race loads and counts down
+	"finish_replay": true,  # the finish shown again before the results (FinishReplay)
 	"tutorial_seen": false,
 	"check_updates": true,
 	# controls (InputPrompts, InputBindings)
@@ -188,6 +189,10 @@ var music: AudioStreamPlayer
 var music_library: Array = []  # [{id, album, title}] from assets/data/music.json
 var now_playing := ""
 var _music_mode := ""
+## How fast the race music plays (1 = as recorded): Race plays the final lap's faster
+## (set_music_rate). Menu, jukebox and one-off tracks always play at their own pace.
+var music_rate := 1.0
+var _rate_tw: Tween
 var _scenes := {}
 var _streams := {}
 var _rng := RandomNumberGenerator.new()
@@ -476,6 +481,9 @@ func play_track(id: String, mode := "jukebox") -> void:
 	now_playing = id
 	music.stream = s
 	music.volume_db = -4.0 if mode != "race" else -6.0
+	if _rate_tw:
+		_rate_tw.kill()
+	music.pitch_scale = music_rate if mode == "race" else 1.0
 	music.play()
 	music_changed.emit(id)
 
@@ -488,6 +496,20 @@ func music_skip(dir: int) -> void:
 			idx = i
 	var next: Dictionary = music_library[posmod(idx + dir, music_library.size())]
 	play_track(next["id"], "jukebox" if _music_mode != "race" else "race")
+
+
+## The race music's pace from now on (see music_rate), reached over `seconds` when a race track
+## is playing; any track the race starts later plays at it too.
+func set_music_rate(rate: float, seconds := 0.0) -> void:
+	music_rate = clampf(rate, 0.5, 2.0)
+	if _rate_tw:
+		_rate_tw.kill()
+	var want := music_rate if _music_mode == "race" else 1.0
+	if seconds <= 0.0 or not music.playing:
+		music.pitch_scale = want
+		return
+	_rate_tw = create_tween()
+	_rate_tw.tween_property(music, "pitch_scale", want, seconds).set_trans(Tween.TRANS_SINE)
 
 
 func stop_music() -> void:

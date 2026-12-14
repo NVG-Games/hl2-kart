@@ -38,6 +38,14 @@ var _lean := 0.0
 var _sparks: Array[CPUParticles3D] = []
 var _dust: Array[CPUParticles3D] = []
 var _flame: CPUParticles3D
+var _wind: CPUParticles3D  # the air streaming past in another kart's wake (Kart.draft)
+var _wind_mat: StandardMaterial3D
+static var _streak_tex: GradientTexture2D
+var _trick_kind := 0  # the trick it shows (Kart.Trick): it comes round even when the kart lands in the middle of it
+var _trick_a := 0.0  # how far round it is, 0..1
+var _trick_off := Vector3.ZERO  # how far the trick has moved it (it turns about its middle, not its wheels)
+## the finish replay shows a moment at which this kart was not drawn (in its rescuer's flash)
+var replay_hide := false
 var _thrusters := false  # its own jets show the boost (Thrusters)
 var _flame_light: OmniLight3D
 var _star_glow: OmniLight3D
@@ -430,6 +438,38 @@ func _setup_effects() -> void:
 	_flame_light.light_energy = 0.0
 	_flame_light.position = Vector3(0, 1.0, spec.rear_end_z() + 0.3)
 	add_child(_flame_light)
+	# streaks of air past the kart while it charges its slipstream: soft lines of light along its
+	# length, born in front of it and gone behind it a quarter of a second later
+	_wind = CPUParticles3D.new()
+	_wind.amount = 22
+	_wind.lifetime = 0.26
+	_wind.emitting = false
+	_wind.local_coords = true
+	_wind.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_wind_mat = StandardMaterial3D.new()
+	_wind_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_wind_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_wind_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_wind_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_wind_mat.vertex_color_use_as_albedo = true
+	_wind_mat.albedo_texture = _streak_texture()
+	_wind_mat.albedo_color = Color(0.85, 0.95, 1.0, 0.5)
+	_wind_mat.disable_receive_shadows = true
+	_wind.mesh = _streak_mesh(0.11, 3.0, _wind_mat)
+	_wind.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_wind.emission_box_extents = Vector3(spec.box_size.x * 0.5 + 0.9, 0.85, 0.6)
+	_wind.position = Vector3(0, 1.25, -spec.box_size.z * 0.5 - 2.5)
+	_wind.direction = Vector3(0, 0, 1)
+	_wind.spread = 0.0
+	_wind.initial_velocity_min = 30.0
+	_wind.initial_velocity_max = 42.0
+	_wind.gravity = Vector3.ZERO
+	var wg := Gradient.new()
+	wg.set_color(0, Color(1, 1, 1, 0))
+	wg.set_color(1, Color(1, 1, 1, 0))
+	wg.add_point(0.3, Color(1, 1, 1, 1))
+	_wind.color_ramp = wg
+	add_child(_wind)
 	_star_glow = OmniLight3D.new()
 	_star_glow.light_color = Color(1.0, 0.85, 0.3)
 	_star_glow.omni_range = 7.0
@@ -438,8 +478,68 @@ func _setup_effects() -> void:
 	add_child(_star_glow)
 
 
+## A streak's light: bright along its middle, fading out to its ends and its edges.
+static func _streak_texture() -> GradientTexture2D:
+	if _streak_tex == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		_streak_tex = GradientTexture2D.new()
+		_streak_tex.gradient = g
+		_streak_tex.fill = GradientTexture2D.FILL_RADIAL
+		_streak_tex.fill_from = Vector2(0.5, 0.5)
+		_streak_tex.fill_to = Vector2(1.0, 0.5)
+		_streak_tex.width = 64
+		_streak_tex.height = 16
+	return _streak_tex
+
+
+## A streak `length` metres long along Z and `width` across: two crossed strips (one lying flat,
+## one on edge), so it shows from above, from the side and from anywhere between.
+static func _streak_mesh(width: float, length: float, mat: Material) -> ArrayMesh:
+	var w := width * 0.5
+	var l := length * 0.5
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var idx := PackedInt32Array()
+	for across: Vector3 in [Vector3.RIGHT, Vector3.UP]:
+		var base := verts.size()
+		for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+			verts.append(across * lerpf(-w, w, c.y) + Vector3.BACK * lerpf(-l, l, c.x))
+			uvs.append(c)
+		idx.append_array(PackedInt32Array([base, base + 1, base + 2, base, base + 2, base + 3]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	m.surface_set_material(0, mat)
+	return m
+
+
 func spin() -> void:
 	_spin_anim = TAU * 2.0
+
+
+## How a trick of `kind` (Kart.Trick) has turned the vehicle `a` of the way round (0..1): a flip
+## goes nose up and over, a roll and a spin to their side.
+static func trick_basis(kind: int, a: float) -> Basis:
+	var t := clampf(a, 0.0, 1.0)
+	var angle := TAU * t * t * (3.0 - 2.0 * t)
+	match kind:
+		Kart.Trick.FLIP:
+			return Basis(Vector3.RIGHT, angle)
+		Kart.Trick.ROLL_LEFT:
+			return Basis(Vector3.BACK, angle)
+		Kart.Trick.ROLL_RIGHT:
+			return Basis(Vector3.BACK, -angle)
+		Kart.Trick.SPIN_LEFT:
+			return Basis(Vector3.UP, angle)
+		Kart.Trick.SPIN_RIGHT:
+			return Basis(Vector3.UP, -angle)
+	return Basis.IDENTITY
 
 
 ## Fished out of a liquid: darker, glossy, slime glows a little; dries off over 6 s.
@@ -464,7 +564,27 @@ func _process(delta: float) -> void:
 	if kart.drifting:
 		lean_target = kart.drift_dir * 0.08
 	_lean = lerpf(_lean, lean_target, minf(1.0, delta * 6.0))
-	rotation = Vector3(-0.03 if kart.boost_time > 0.0 else 0.0, _yaw_offset + _spin_anim, _lean)
+	var body := Basis.from_euler(Vector3(-0.03 if kart.boost_time > 0.0 else 0.0, _yaw_offset + _spin_anim, _lean))
+	# a trick (Kart.Trick): once round about the middle of the vehicle, easing in and out; where
+	# the kart landed in the middle of one it comes the rest of the way round at once
+	if kart.trick != Kart.Trick.NONE:
+		_trick_kind = kart.trick
+		_trick_a = clampf(kart.trick_t / Kart.TRICK_TIME, 0.0, 1.0)
+	elif _trick_a > 0.0:
+		_trick_a += delta * 5.0
+		if _trick_a >= 1.0:
+			_trick_a = 0.0
+			_trick_kind = 0
+	var off := Vector3.ZERO
+	if _trick_a > 0.0:
+		var turn := trick_basis(_trick_kind, _trick_a)
+		var pivot := Vector3(0, clampf(spec.height * 0.45, 0.5, 1.1), 0)
+		body = turn * body
+		off = pivot - turn * pivot
+	# (its place is not this script's alone: a rescuer's crane or the vortigaunts lift it by it)
+	basis = body
+	position += off - _trick_off
+	_trick_off = off
 
 	# ---- wheels
 	_spin += kart.fwd_speed * delta / 0.5
@@ -518,6 +638,10 @@ func _process(delta: float) -> void:
 			p.amount = 12 if lvl == 0 else 40
 	for d in _dust:
 		d.emitting = kart.offroad and kart.grounded and absf(kart.fwd_speed) > 6.0
+	var draft := kart.draft
+	_wind.emitting = draft > 0.1 and kart.state == Kart.State.NORMAL
+	if _wind.emitting:
+		_wind_mat.albedo_color.a = 0.3 + 0.7 * draft
 	var boosting := kart.boost_time > 0.0
 	_flame.emitting = boosting and not _thrusters
 	_flame_light.light_energy = lerpf(_flame_light.light_energy, 2.5 if boosting and not _thrusters else 0.0, minf(1.0, delta * 10.0))
@@ -536,7 +660,7 @@ func _process(delta: float) -> void:
 		if soak:
 			m.set_shader_parameter("wet", Color(_wet_col.r, _wet_col.g, _wet_col.b, _wet * 0.7))
 			m.set_shader_parameter("wet_glow", _wet_glow * _wet)
-	visible = _shown()
+	visible = _shown() and not replay_hide
 
 
 ## Gone for a moment in the flash of the scanner's photo (Kart.photo_time) as it is taken back

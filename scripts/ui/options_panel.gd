@@ -166,6 +166,9 @@ func _game() -> Control:
 	# HOW TO DRIVE (DriveCard) while a race loads and counts down; from the next race on
 	v.add_child(UiKit.row("Controls card before a race", UiKit.toggle(Game.settings.get("controls_card", true),
 		func(on: bool): _apply("controls_card", on))))
+	# the finish again before the results (FinishReplay); a press skips it anyway
+	v.add_child(UiKit.row("Finish replay", UiKit.toggle(Game.settings.get("finish_replay", true),
+		func(on: bool): _apply("finish_replay", on))))
 	v.add_child(UiKit.row("Check for updates", UiKit.toggle(Game.settings.get("check_updates", true),
 		func(on: bool): _apply("check_updates", on))))
 	# a server's custom track in the lobby: off asks first (DOWNLOAD IT?) on each server

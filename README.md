@@ -182,6 +182,19 @@ engine sound.
   railings, so a wide line ends in a fall.
 - **Drifting:** hold jump in a turn, let AUX POWER charge and release for a mini or
   super turbo. Hold the throttle on "one" for a rocket start.
+- **Slipstream:** tuck in right behind another racer. Streaks of air fly past, AUX POWER
+  fills blue, and after two seconds in the tow you get a boost to pass with. The computer
+  drivers use it on you too.
+- **Tricks:** in the air off a jump, a ledge or a crest press jump: the vehicle flips, or
+  rolls the way you steer. Land it and you get a boost; a second trick on a long flight
+  makes the boost longer. Land in the middle of one and you get nothing.
+- **Final lap:** the music picks up its pace when you start the last lap.
+- **Finish replay:** the last seconds before the line are shown again from two trackside
+  cameras, in slow motion over the line, before the results. Any press skips it;
+  Options > Game > Finish replay turns it off.
+- **Photo mode:** pause an offline race and pick PHOTO MODE. The race stands still while a
+  free camera flies round it, with filters, a soft background and a jump to each racer; the
+  picture is saved without any panels as a PNG in Pictures/HL2 Kart.
 - **Multiplayer:** LAN and internet, a Half-Life style server browser, a lobby with chat,
   bots for the empty grid slots, a dedicated server and a master server.
 - **Source look and feel:** VertexLitGeneric / LightmappedGeneric style shaders, HL2 and
@@ -245,7 +258,7 @@ The first start builds the content the same way (or run `python tools/setup_asse
 | Throttle | W / ↑ | A, right trigger |
 | Brake / reverse | S / ↓ | X, left trigger |
 | Steer | A / D, ← / → | left stick, D-pad |
-| Jump and drift | Shift / Space | RB |
+| Jump and drift; a trick in the air | Shift / Space | RB |
 | Use item | E / Ctrl / Enter | LB, B |
 | Chat (online) | Y / T | |
 | Look back | C | Y |
@@ -284,6 +297,34 @@ The pause menu lists every player's keys.
 <p align="center"><img src="docs/media/split.jpg" width="720" alt="Split screen for two: Alyx above in a scout car, Gordon below in a muscle car, each with its own position, lap, map and speed"></p>
 
 <a id="track-editor"></a>
+### Photo mode
+
+Pause an offline race (alone or in split screen) and pick **Photo mode**. Nothing in the race
+moves until you leave it.
+
+| | Keyboard and mouse | Gamepad |
+|---|---|---|
+| Move | W A S D | left stick |
+| Look | mouse | right stick |
+| Down / up | Q / E | LT / RT |
+| Tilt | Z / C | LB / RB |
+| Zoom | wheel | D-pad up / down |
+| Faster | Shift | press the left stick |
+| Filter (vivid, noir, sepia, cold, warm) | F | X |
+| Focus (a soft background behind the racer in the middle) | G | Y |
+| Next racer, three-quarters from the front | T | D-pad right |
+| Level the camera and reset the lens | R | press the right stick |
+| Hide the hints | H | Back |
+| Take the photo | Enter, Space or a click | A |
+| Open the photos folder | O | |
+| Back to the pause menu | Esc | B |
+
+Photos are PNG files as large as the game's window, in `Pictures/HL2 Kart`.
+
+<p align="center"><img src="docs/media/photo_mode.jpg" width="720" alt="Photo mode: Alyx's scout car seen three-quarters from the front, the gantry behind it out of focus, the keys along the foot of the screen"></p>
+
+<p align="center"><img src="docs/media/replay.jpg" width="720" alt="The finish replay: black bars, REPLAY in the corner, the karts crossing the line seen from the roadside"></p>
+
 ## Track editor
 
 TRACK EDITOR in the main menu opens your tracks (MY TRACKS), the ones you downloaded

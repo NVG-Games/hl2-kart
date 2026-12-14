@@ -179,7 +179,7 @@ func _step(n: int, title: String, text: String) -> Control:
 
 func _driving() -> Control:
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 18)
+	v.add_theme_constant_override("separation", 11)  # (six steps: 18 ran past the frame)
 	v.add_child(_step(1, "Rocket start", "Hold {accelerate} when Overwatch says \"one\". Too early and you just roll off; on time you launch with a turbo."))
 	v.add_child(_step(2, "Hop into a drift", "In a corner, press and hold {drift} while steering. Your vehicle hops and slides; keep steering into the turn."))
 	var demo := HBoxContainer.new()
@@ -208,6 +208,8 @@ func _driving() -> Control:
 	v.add_child(demo)
 	v.add_child(_step(3, "Release for the turbo", "Let go of {drift} to fire the turbo. The longer the drift, the stronger it is."))
 	v.add_child(_step(4, "Stay on the tarmac", "Grass, dirt and verges slow you down. Yellow chevron pads on the road give a free boost."))
+	v.add_child(_step(5, "Slipstream", "Tuck in right behind another racer. Streaks of air fly past and AUX POWER fills blue: two seconds in the tow and you get a boost to pass with."))
+	v.add_child(_step(6, "Tricks", "In the air off a jump, a ledge or a crest, press {drift}: your vehicle flips, or rolls the way you steer. Land it for a boost; a second trick on a long flight makes it longer."))
 	return v
 
 

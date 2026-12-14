@@ -62,6 +62,10 @@ var _stuck_at := 0.0
 var _stuck_pos := Vector3.ZERO
 var _way := Vector3.ZERO
 var _unstick_respawns := 0
+# tricks (_trick): its own dice, so the rest of its driving rolls as it always did
+var _trick_rng := RandomNumberGenerator.new()
+var _trick_rolled := false
+var _trick_wants := false
 
 
 func _init(sk: float, seed_v: int) -> void:
@@ -69,6 +73,7 @@ func _init(sk: float, seed_v: int) -> void:
 	_rng.seed = seed_v
 	_lane_target = _rng.randf_range(-3.0, 3.0)
 	_item_wait = _rng.randf_range(1.0, 3.0)
+	_trick_rng.seed = seed_v * 31 + 5
 
 
 func drive(k: Kart, delta: float) -> void:
@@ -231,6 +236,21 @@ func drive(k: Kart, delta: float) -> void:
 	k.in_drift = drift
 	k.in_item = _want_item(k, delta)
 	k.in_look_back = false
+	_trick(k)
+
+
+## In the air a bot may turn a trick (Kart.start_trick): it makes up its mind once a flight, the
+## better drivers more often, and turns one a flight.
+func _trick(k: Kart) -> void:
+	if k.grounded:
+		_trick_rolled = false
+		return
+	if not _trick_rolled and k.air_time > 0.15:
+		_trick_rolled = true
+		_trick_wants = _trick_rng.randf() < clampf(skill - 0.35, 0.2, 0.65)
+	if _trick_wants and k.trick == Kart.Trick.NONE and k.trick_count == 0 and k.can_trick():
+		var kinds := [Kart.Trick.FLIP, Kart.Trick.ROLL_LEFT, Kart.Trick.ROLL_RIGHT, Kart.Trick.SPIN_LEFT, Kart.Trick.SPIN_RIGHT]
+		k.start_trick(kinds[_trick_rng.randi() % kinds.size()])
 
 
 ## Where the planned road is `d` metres ahead of the kart: Vector2(route, metres on it). On the

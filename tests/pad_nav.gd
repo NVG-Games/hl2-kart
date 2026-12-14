@@ -760,7 +760,8 @@ class Runner:
 			await _frames(2)
 			check(not cp.get_global_rect().intersects(hud.minimap.get_global_rect()) and get_viewport().get_visible_rect().encloses(cp.get_global_rect()),
 				"the keyboard's panel %s is clear of the minimap and on the screen" % cp.get_global_rect())
-		await _move(JOY_BUTTON_DPAD_DOWN, 2, "pause")
+		# (RESUME RACE, RESTART RACE, PHOTO MODE, then OPTIONS)
+		await _move(JOY_BUTTON_DPAD_DOWN, 3, "pause")
 		check(cp == null or cp.pad_diagram != null, "the pad again: the pad's controls")
 		await _pad(JOY_BUTTON_A)
 		await _frames(3)

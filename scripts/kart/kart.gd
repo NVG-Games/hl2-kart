@@ -74,6 +74,39 @@ const MAGNET_SPIN := 0.5
 const JUMP_NEAR := 45.0
 ## slower than this (m/s) up a pipe's wall: stalled there, it slides back down to its lane
 const TUBE_STALL := 3.0
+## Slipstream: DRAFT_NEAR to DRAFT_FAR metres behind another kart and in its wake (DRAFT_SIDE m
+## either side of its line at its tail, DRAFT_SPREAD m wider for every metre behind), both doing
+## DRAFT_SPEED m/s or more the same way, `draft` charges up over DRAFT_TIME seconds; meanwhile the
+## kart runs up to DRAFT_PULL faster than its top speed. Charged, it fires a boost (DRAFT_BOOST
+## seconds at DRAFT_POWER) and charges again DRAFT_REST seconds later. Out of the wake the charge
+## is gone in DRAFT_FADE seconds. The wake is looked for every DRAFT_STEP seconds.
+const DRAFT_NEAR := 2.0
+const DRAFT_FAR := 22.0
+const DRAFT_SIDE := 1.7
+const DRAFT_SPREAD := 0.08
+const DRAFT_SPEED := 14.0
+const DRAFT_TIME := 2.2
+const DRAFT_FADE := 0.8
+const DRAFT_PULL := 0.05
+const DRAFT_BOOST := 1.1
+const DRAFT_POWER := 0.9
+const DRAFT_REST := 4.0
+const DRAFT_STEP := 0.033
+## Tricks: in the air (off a kicker, a crest, a ledge) the drift button turns the kart once round
+## in TRICK_TIME seconds: a flip, or a roll or a spin to the side it steers (Trick). One can start
+## TRICK_AIR seconds after the wheels leave the ground, once the kart is TRICK_CLEAR metres over
+## it or has flown TRICK_HOP seconds (longer than a drift's hop lasts); a press up to TRICK_EARLY
+## seconds before take-off counts. Every trick that came round whole before the landing earns a
+## boost there (TRICK_BOOST: seconds and power for one, two, three or more), if the flight lasted
+## TRICK_MIN_AIR seconds. Landing in the middle of one earns nothing for it.
+enum Trick { NONE, FLIP, ROLL_LEFT, ROLL_RIGHT, SPIN_LEFT, SPIN_RIGHT }
+const TRICK_TIME := 0.5
+const TRICK_AIR := 0.1
+const TRICK_CLEAR := 0.8
+const TRICK_HOP := 0.4
+const TRICK_EARLY := 0.25
+const TRICK_MIN_AIR := 0.55
+const TRICK_BOOST := [Vector2(0.9, 0.9), Vector2(1.2, 1.0), Vector2(1.5, 1.0)]
 
 # --- jeep_test.txt: massoverride 1000, wheel radius 18"/22", steering 50deg slow -> 18deg fast
 const JEEP_MASS := 1000.0
@@ -200,6 +233,21 @@ var hazard_lock_from := Vector3.ZERO  # where that gun is
 var shrink_time := 0.0
 var _drift_held := false
 var _item_held := false
+## slipstream: the charge (0..1), whose wake it is in (null: nobody's) and how often it has fired
+var draft := 0.0
+var draft_from: Kart
+var drafts := 0
+var _draft_rest := 0.0
+var _draft_dt := 0.0
+## tricks: the one being turned (Trick) and the seconds into it, those that came round in this
+## flight, and how many this kart has landed
+var trick := Trick.NONE
+var trick_t := 0.0
+var trick_count := 0
+var tricks := 0
+var _trick_press := 9.0  # seconds since the drift button went down
+var _trick_held := false
+var _flight := 0.0  # the air time of the flight it is on (0 on the ground)
 
 # items
 var item := ""
@@ -467,6 +515,8 @@ func _integrate_forces(st: PhysicsDirectBodyState3D) -> void:
 		top *= 1.0 + 0.32 * boost_power
 	if star_time > 0.0:
 		top *= 1.18
+	if draft > 0.0:
+		top *= 1.0 + DRAFT_PULL * draft
 	if state == State.SPIN:
 		top = 6.0
 
@@ -752,6 +802,8 @@ func _physics_process(delta: float) -> void:
 		controller.drive(self, delta)
 	_update_progress(delta)
 	_update_items(delta)
+	_update_draft(delta)
+	_update_trick(delta)
 	blind_time = maxf(blind_time - delta, 0.0)
 	crab_immune = maxf(crab_immune - delta, 0.0)
 	hazard_grace = maxf(hazard_grace - delta, 0.0)
@@ -1408,6 +1460,146 @@ func give_item(id: String, count := 1) -> void:
 	item_changed.emit(self)
 
 
+# ---------------------------------------------------------------- slipstream, tricks
+## The slipstream's charge (see DRAFT_NEAR). A proxy charges the same way for its looks alone:
+## its boost is its owner's to give.
+func _update_draft(delta: float) -> void:
+	_draft_dt += delta
+	if _draft_dt < DRAFT_STEP:
+		return
+	var dt := _draft_dt
+	_draft_dt = 0.0
+	_draft_rest = maxf(_draft_rest - dt, 0.0)
+	draft_from = _wake() if _draft_rest <= 0.0 else null
+	if draft_from == null:
+		draft = maxf(draft - dt / DRAFT_FADE, 0.0)
+		return
+	draft = minf(draft + dt / DRAFT_TIME, 1.0)
+	if draft < 1.0:
+		return
+	draft = 0.0
+	_draft_rest = DRAFT_REST
+	if remote:
+		return
+	drafts += 1
+	boost(DRAFT_BOOST, DRAFT_POWER)
+	if race and race.has_method("on_slipstream"):
+		race.on_slipstream(self, draft_from)
+
+
+## The kart whose wake this one is in (the nearest of them), or null: see DRAFT_NEAR.
+func _wake() -> Kart:
+	if state != State.NORMAL or finished or fwd_speed < DRAFT_SPEED or (not grounded and air_time > 0.5):
+		return null
+	if race != null and not race.get("racing"):
+		return null
+	var v := velocity()
+	if v.length() < DRAFT_SPEED:
+		return null
+	var dir := v.normalized()
+	var all: Array = race.get("karts") if race != null and race.get("karts") != null else get_tree().get_nodes_in_group("karts")
+	var best: Kart = null
+	var bd := DRAFT_FAR
+	for n in all:
+		var o := n as Kart
+		if o == null or o == self or o.state == State.RESPAWN:
+			continue
+		var ov := o.velocity()
+		var osp := ov.length()
+		if osp < DRAFT_SPEED:
+			continue
+		var odir := ov / osp
+		if odir.dot(dir) < 0.8:
+			continue
+		var rel := global_position - o.global_position
+		var behind := -rel.dot(odir)
+		if behind < DRAFT_NEAR or behind >= bd:
+			continue
+		if (rel + odir * behind).length() < DRAFT_SIDE + DRAFT_SPREAD * behind:
+			bd = behind
+			best = o
+	return best
+
+
+## Can a trick start now (see TRICK_TIME)? In the air, racing, nothing else being turned, not in
+## a pipe (its walls are road), and either clear of the ground or airborne longer than a hop.
+func can_trick() -> bool:
+	if remote or grounded or trick != Trick.NONE or state != State.NORMAL or finished or air_time < TRICK_AIR:
+		return false
+	if race != null and not race.get("racing"):
+		return false
+	if track != null and geo().mag[route_index] > 0.0:
+		return false
+	if air_time >= TRICK_HOP:
+		return true
+	var from := global_position + grav_up * 0.4
+	var q := PhysicsRayQueryParameters3D.create(from, from - grav_up * (TRICK_CLEAR + 0.4), Game.LAYER_WORLD, [get_rid()])
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+## Starts a trick (`kind`: Trick.NONE picks one by the steering: a roll to the side it steers, a
+## flip straight on, a spin for the second in a row). Returns false when none can start.
+func start_trick(kind := Trick.NONE) -> bool:
+	if not can_trick():
+		return false
+	if kind == Trick.NONE:
+		if in_steer < -0.3:
+			kind = Trick.ROLL_LEFT if trick_count % 2 == 0 else Trick.SPIN_LEFT
+		elif in_steer > 0.3:
+			kind = Trick.ROLL_RIGHT if trick_count % 2 == 0 else Trick.SPIN_RIGHT
+		else:
+			kind = Trick.FLIP if trick_count % 2 == 0 else (Trick.SPIN_LEFT if _rng.randf() < 0.5 else Trick.SPIN_RIGHT)
+	trick = kind
+	trick_t = 0.0
+	_trick_press = 9.0
+	audio.trick()
+	rumble(0.3, 0.0, 0.12)
+	return true
+
+
+## The trick being turned and the landing (see TRICK_TIME): a player's press of the drift button
+## in the air (or just before it left the ground) starts one, a computer driver starts its own
+## (AIController); back on its wheels the kart gets the boost of those that came round.
+func _update_trick(delta: float) -> void:
+	_trick_press += delta
+	if in_drift and not _trick_held:
+		_trick_press = 0.0
+	_trick_held = in_drift
+	if state != State.NORMAL:
+		# hit in the air, or taken by the rescuer: whatever it was turning is off
+		trick = Trick.NONE
+		trick_t = 0.0
+		trick_count = 0
+		_flight = 0.0
+		return
+	if not grounded:
+		_flight = air_time
+		if trick != Trick.NONE:
+			trick_t += delta
+			if trick_t >= TRICK_TIME:
+				trick = Trick.NONE
+				trick_t = 0.0
+				trick_count += 1
+		elif controller is PlayerController and _trick_press <= air_time + TRICK_EARLY:
+			start_trick()
+		return
+	if _flight <= 0.0:
+		return
+	var flight := _flight
+	var done := trick_count
+	_flight = 0.0
+	trick = Trick.NONE
+	trick_t = 0.0
+	trick_count = 0
+	if done <= 0 or flight < TRICK_MIN_AIR:
+		return
+	tricks += done
+	var b: Vector2 = TRICK_BOOST[mini(done, TRICK_BOOST.size()) - 1]
+	boost(b.x, b.y)
+	if race and race.has_method("on_trick"):
+		race.on_trick(self, done, flight)
+
+
 # ---------------------------------------------------------------- damage
 func spin_out(by: Kart = null) -> void:
 	# in multiplayer only the kart's owner decides it was hit
@@ -1744,6 +1936,7 @@ func pack_state(t: float) -> PackedFloat32Array:
 		flags |= 64
 	elif state == State.RESPAWN and rescue == Rescue.FALL:
 		flags |= 128
+	flags |= int(trick) << 8  # (bits 8-10: the trick it is turning)
 	var vals := [t, p.x, p.y, p.z, q.x, q.y, q.z, q.w, v.x, v.y, v.z, w.x, w.y, w.z, in_steer, in_throttle,
 		flags, drift_dir, drift_level, state, lap, total_progress,
 		wheel_compress[0], wheel_compress[1], wheel_compress[2], wheel_compress[3],
@@ -1770,6 +1963,12 @@ func apply_net_state(d: PackedFloat32Array) -> void:
 	drifting = f & 4 != 0
 	boost_time = 0.25 if f & 8 else 0.0
 	star_time = 0.25 if f & 16 else 0.0
+	var tk := ((f >> 8) & 7) as Trick
+	if tk != trick:
+		trick = tk
+		trick_t = 0.0
+		if tk != Trick.NONE and not first and audio:
+			audio.trick()
 	drift_dir = int(d[17])
 	drift_level = int(d[18])
 	var st := int(d[19]) as State
@@ -1831,6 +2030,8 @@ func _net_rescue(flags: int) -> void:
 func _net_follow(delta: float) -> void:
 	state_time += delta
 	air_time = 0.0 if grounded else air_time + delta
+	if trick != Trick.NONE:
+		trick_t = minf(trick_t + delta, TRICK_TIME)
 	if _net_t < 0.0:
 		return
 	var age := clampf(Net.stamp() - _net_t, 0.0, 0.35)
@@ -1874,6 +2075,7 @@ func _net_follow(delta: float) -> void:
 		path_index = track.path.index_at(lap_progress)
 	else:
 		path_index = route_index
+	_update_draft(delta)
 
 
 ## Where a proxy coming down may be drawn: at `to`, or lifted out of the ground a line from

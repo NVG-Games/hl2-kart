@@ -234,7 +234,7 @@ func _chase(delta: float) -> void:
 	_look_t = 0.0
 	global_position = _pos
 	look_at(focus + dir * 5.0 + _up * (1.4 + rise * 0.4), _up)
-	var fov_t := FOV + clampf(k.speed / k.max_speed, 0.0, 1.3) * 8.0 + (6.0 if k.boost_time > 0.0 else 0.0)
+	var fov_t := FOV + clampf(k.speed / k.max_speed, 0.0, 1.3) * 8.0 + (6.0 if k.boost_time > 0.0 else 0.0) + k.draft * 3.0
 	fov = lerpf(fov, fov_t * fov_scale, minf(1.0, delta * 3.0))
 
 

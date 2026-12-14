@@ -6,6 +6,8 @@ extends Node3D
 ## (paths relative to assets/sound/).
 
 const V8 := "vehicles/v8/"
+const WIND := "ambient/wind/wind_snippet1.wav"
+const SWINGS := ["weapons/stunstick/stunstick_swing1.wav", "weapons/stunstick/stunstick_swing2.wav"]
 const GEAR_SPEEDS := [0.27, 0.5, 0.75, 0.95]
 const SETS := {
 	"v8": {"gears": [V8 + "first.wav", V8 + "second.wav", V8 + "third.wav"], "cruise": V8 + "fourth_cruise_loop2.wav",
@@ -36,6 +38,7 @@ var engine_b: AudioStreamPlayer3D
 var skid: AudioStreamPlayer3D
 var turbo_p: AudioStreamPlayer3D
 var voice: AudioStreamPlayer3D
+var wind: AudioStreamPlayer3D  # a player's kart in another's wake (Kart.draft)
 var snd: Dictionary = SETS["v8"]
 var _gear := -1
 var _mode := ""
@@ -56,6 +59,13 @@ func setup(k: Kart) -> void:
 	turbo_p = _player(0.0, 14.0)
 	voice = _player(2.0, 18.0)
 	voice.bus = "Voice"
+	if k.is_player:
+		wind = _player(-60.0, 10.0)
+		wind.stream = Game.stream(WIND)
+		# (the sample is no loop of its own: it starts over when it ends, while it is heard)
+		wind.finished.connect(func():
+			if kart.draft > 0.05:
+				wind.play())
 	if not k.is_player:
 		engine.unit_size = 9.0
 		engine_b.unit_size = 9.0
@@ -134,6 +144,15 @@ func _process(delta: float) -> void:
 	_ease_db(skid, -4.0 if sliding else -60.0, delta * 8.0)
 	if not sliding and skid.volume_db < -50.0 and skid.playing:
 		skid.stop()
+	# the air rushing by in another kart's wake, louder and higher as the slipstream charges
+	if wind and wind.stream:
+		var d := kart.draft
+		if d > 0.05 and not wind.playing:
+			wind.play(randf() * 2.0)
+		_ease_db(wind, lerpf(-24.0, -5.0, d) if d > 0.05 else -60.0, delta * 6.0)
+		wind.pitch_scale = 0.9 + d * 0.5
+		if d <= 0.0 and wind.playing and wind.volume_db < -50.0:
+			wind.stop()
 	# landing thump (jeep rollover / suspension slam)
 	if kart.grounded:
 		if _was_air > 0.45:
@@ -155,6 +174,11 @@ func turbo() -> void:
 	turbo_p.stream = Game.stream(snd["turbo"])
 	turbo_p.volume_db = -2.0
 	turbo_p.play()
+
+
+## A trick starts (Kart.start_trick): the swish of the kart coming round.
+func trick() -> void:
+	Game.play_3d(SWINGS, global_position, -2.0 if kart.is_player else -8.0, randf_range(0.85, 1.0), 10.0, self)
 
 
 ## Dog's footfalls, called from the gait in KartVisual.

@@ -26,6 +26,13 @@ const FAST_FORWARD := 4.0  # WATCH A BOT LAP while Tab / RT is held
 const STUCK_S := 15.0
 const STUCK_M := 5.0
 const WATCH_BACK := 1.5  # seconds from the bot's finish back to the editor
+## The race music plays this much faster from the moment the player starts the final lap
+const FINAL_LAP_RATE := 1.12
+const FINAL_LAP_RAMP := 1.6  # seconds it takes to get there
+## The finish replay (FinishReplay) starts this long after the player's kart crossed the line, and
+## the results come up this long after it ended
+const REPLAY_WAIT := 1.5
+const RESULTS_AFTER := 0.7
 const EDITOR_SCENE := "res://scenes/editor.tscn"
 const MAIN_SCENE := "res://scenes/main.tscn"
 
@@ -81,6 +88,14 @@ var _watch_t := 0.0
 var _watch_best := -INF
 var _watch_done := false
 var _leaving := false
+var _final_music := false  # the music has sped up for the final lap
+## the finish replay: what it plays from (null: this race shows none), the show itself while it
+## plays, whether one is due and in how many seconds, and when its kart crossed the line
+var _tape: FinishReplay.Tape
+var replay: FinishReplay
+var _replay_due := false
+var _replay_in := 0.0
+var _line_t := 0.0
 
 
 func _ready() -> void:
@@ -141,6 +156,9 @@ func _ready() -> void:
 		add_child(drive_card)
 		drive_card.setup(self)
 	Game.race_pool = track.data.get("music", [])
+	Game.set_music_rate(1.0)
+	if FinishReplay.wanted(self):
+		_tape = FinishReplay.Tape.new(karts)
 	if online:
 		hud.big_text("WAITING FOR PLAYERS", 600.0)
 	if DisplayServer.get_name() == "headless":
@@ -674,6 +692,12 @@ func _physics_process(delta: float) -> void:
 			_update_standings()
 			if is_test_drive():
 				_record_drive(delta)
+			if _tape:
+				_tape.capture(race_time)
+			if _replay_due:
+				_replay_in -= delta
+				if _replay_in <= 0.0:
+					_start_replay()
 
 
 ## Kart-vs-kart contact is a soft, momentum-sharing bump on the ground plane
@@ -777,6 +801,11 @@ func on_lap(k: Kart) -> void:
 		return
 	if k.lap == laps - 1:
 		CrowdDirector.notify(get_tree(), &"final_lap", k.global_position, k)
+		# the first of this PC's players into the final lap (in the demo, the kart the camera
+		# follows): the music picks up its pace, as kart racers' music does
+		if not _final_music and (k in humans() or (demo and k == player)):
+			_final_music = true
+			Game.set_music_rate(FINAL_LAP_RATE, FINAL_LAP_RAMP)
 	var h := hud_of(k) if split else (hud if k == player else null)
 	if h:
 		if k.lap == laps - 1:
@@ -814,8 +843,14 @@ func _finish(k: Kart) -> void:
 		Game.play_ui("res://assets/sound/friends/friend_join.wav", 0.0)
 		k.audio.say("win" if place <= 3 else "hurt", true)
 		Game.stop_music()
+		Game.set_music_rate(1.0)
 		Game.play_track("hl2_song23_suitsong3" if place <= 3 else "hl2_song26", "once")
-		if not online:
+		if not online and _tape != null:
+			# the finish again first (_start_replay), then the results
+			_replay_due = true
+			_replay_in = REPLAY_WAIT
+			_line_t = race_time
+		elif not online:
 			# (not while paused: the results wait for the pause menu to close)
 			get_tree().create_timer(6.0, false).timeout.connect(_show_results)
 	if finished_count == karts.size() and not online:
@@ -845,12 +880,38 @@ func _finish_local(k: Kart) -> void:
 	for lk in locals:
 		best = mini(best, lk.place)
 	Game.stop_music()
+	Game.set_music_rate(1.0)
 	Game.play_track("hl2_song23_suitsong3" if best <= 3 else "hl2_song26", "once")
 	get_tree().create_timer(6.0, false).timeout.connect(_show_results)
 
 
+## The finish replay starts (REPLAY_WAIT after the player's kart crossed the line): the race
+## stands still while it plays (FinishReplay pauses the tree) and carries on when it is over.
+func _start_replay() -> void:
+	_replay_due = false
+	if _results_shown or _leaving or player == null or _tape == null or camera == null:
+		_show_results()
+		return
+	replay = FinishReplay.new()
+	add_child(replay)
+	replay.over.connect(_replay_over)
+	replay.start(self, _tape, player, _line_t)
+
+
+## The replay ran out or was skipped: back to the camera circling the player's kart, and the
+## results a moment later.
+func _replay_over() -> void:
+	replay = null
+	if camera and is_instance_valid(camera):
+		camera.make_current()
+	get_tree().create_timer(RESULTS_AFTER, false).timeout.connect(_show_results)
+
+
 func _show_results() -> void:
 	if _results_shown:
+		return
+	# (the last kart home while the replay is due or playing: the results follow the replay)
+	if _replay_due or replay != null:
 		return
 	_results_shown = true
 	# finish everyone still racing by projected order
@@ -893,6 +954,22 @@ func on_cave(k: Kart, _b: int) -> void:
 		# (the cave's own growl is in the newer content; the older has the rumble)
 		var growl := "ambient/levels/caves/dist_growl1.wav"
 		Game.play_ui("res://assets/sound/" + (growl if Game.stream(growl) else "ambient/atmosphere/cave_hit1.wav"), -6.0)
+
+
+## A kart's slipstream has charged and fired its boost (Kart._update_draft): its own view says so.
+func on_slipstream(k: Kart, _lead: Kart) -> void:
+	var h := hud_of(k)
+	if h:
+		h.flair("SLIPSTREAM!")
+		Game.play_ui("res://assets/sound/items/medshot4.wav", -5.0)
+
+
+## A kart landed `n` tricks from one flight (Kart._update_trick): its own view says so.
+func on_trick(k: Kart, n: int, _flight: float) -> void:
+	var h := hud_of(k)
+	if h:
+		h.flair(["TRICK!", "DOUBLE TRICK!", "TRIPLE TRICK!"][clampi(n, 1, 3) - 1])
+		Game.play_ui("res://assets/sound/buttons/button9.wav", -5.0)
 
 
 func _on_kart_hit(k: Kart, by: Kart) -> void:
@@ -1082,6 +1159,7 @@ func _build_failed(reason: String) -> void:
 
 
 func _exit_tree() -> void:
+	Game.set_music_rate(1.0)
 	if _fast:
 		Engine.time_scale = _time_scale0
 	InputPrompts.stop_rumble()

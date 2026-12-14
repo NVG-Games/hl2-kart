@@ -51,6 +51,11 @@ var item_holder: Node3D
 var item_tex: TextureRect
 var big: Label
 var big_t := 0.0
+## a smaller line under the big message for what the driving earns (SLIPSTREAM!, TRICK!): flair()
+var flair_lbl: Label
+var _flair_t := 0.0
+const FLAIR_TIME := 1.1
+const SLIP_BLUE := Color8(150, 220, 255, 235)
 ## the big message's type size, for a message that fits its box (big_text sets a longer one smaller)
 const BIG_FONT := 92
 var rescue_hint: Control
@@ -61,6 +66,9 @@ var item_glyph: InputGlyph  # use_item's button in the item box's corner
 var standings: VBoxContainer
 var minimap: Control
 var pause_panel: Control
+## PHOTO MODE while it is open (from the pause menu of an offline race), and its menu entry
+var photo: PhotoMode
+var _photo_item: Button
 ## Beside the pause column (and the online MENU): the controls for the device in use.
 var controls_panel: Control
 var results_panel: Control
@@ -133,6 +141,7 @@ func setup(r, mode_ := Mode.FULL, view: SplitView = null) -> void:
 	if race.is_test_drive():
 		_build_test_line()
 	_build_big()
+	_build_flair()
 	_build_rescue_hint()
 	if mode == Mode.VIEW:
 		_build_tag()
@@ -183,6 +192,33 @@ func _build_big() -> void:
 	big.label_settings.font = Hl2Style.text_font(true)
 	big.label_settings.font_size = BIG_FONT
 	root.add_child(big)
+
+
+func _build_flair() -> void:
+	flair_lbl = Hl2Style.label("", 40, Hl2Style.BRIGHT)
+	flair_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	flair_lbl.label_settings.outline_size = 10
+	flair_lbl.label_settings.outline_color = Color(0, 0, 0, 0.55)
+	flair_lbl.set_anchors_preset(Control.PRESET_CENTER)
+	flair_lbl.position = Vector2(-400, -60)
+	flair_lbl.size = Vector2(800, 56)
+	flair_lbl.pivot_offset = Vector2(400, 28)
+	flair_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flair_lbl.visible = false
+	root.add_child(flair_lbl)
+
+
+## A short line under the big message: what the driving has just earned (SLIPSTREAM!, TRICK!). It
+## pops in a little larger and fades; the big message (LAP 2/3, FINAL LAP) stays as it is.
+func flair(text: String, color := Hl2Style.BRIGHT) -> void:
+	if flair_lbl == null:
+		return
+	flair_lbl.text = text
+	flair_lbl.label_settings.font_color = color
+	flair_lbl.visible = true
+	flair_lbl.modulate.a = 1.0
+	flair_lbl.scale = Vector2(1.35, 1.35)
+	_flair_t = FLAIR_TIME
 
 
 func _build_rescue_hint() -> void:
@@ -695,6 +731,7 @@ func _build_pause() -> void:
 	var entries := [
 		["RESUME RACE", _toggle_pause],
 		["RESTART RACE", func(): race.restart()],
+		["PHOTO MODE", _open_photo],
 		["OPTIONS", _open_options],
 		["QUIT TO MAIN MENU", func(): race.to_menu()],
 	]
@@ -712,6 +749,7 @@ func _build_pause() -> void:
 			["RESUME", _toggle_pause],
 			["BACK TO EDITOR", func(): race.to_editor()],
 			["RESTART HERE" if race.test_from() == "here" else "RESTART", func(): race.restart()],
+			["PHOTO MODE", _open_photo],
 			["OPTIONS", _open_options],
 		]
 		hints.append(["{ui_clear} BACK TO EDITOR", "pad"])
@@ -721,6 +759,8 @@ func _build_pause() -> void:
 		v.add_child(b)
 		if not pause_panel.has_meta("first"):
 			pause_panel.set_meta("first", b)
+		if e[0] == "PHOTO MODE":
+			_photo_item = b
 	v.add_child(PromptBar.new(hints, 16))
 	# the controls beside it, for the pad or the keyboard in use (never focused: the D-pad stays
 	# here); split screen: every player's own keys
@@ -734,6 +774,8 @@ func _build_pause() -> void:
 ## The safety net (InputPrompts): RACE AGAIN on the results, RESUME in the pause menu. False in
 ## the race itself (nothing there takes the focus).
 func focus_default() -> bool:
+	if photo != null and is_instance_valid(photo):
+		return false  # (PHOTO MODE has the screen: nothing of this Hud's is to be focused)
 	if results_panel and is_instance_valid(results_panel) and results_panel.has_meta("first"):
 		(results_panel.get_meta("first") as Control).grab_focus()
 		return true
@@ -762,6 +804,25 @@ func _open_options() -> void:
 		if mode == Mode.OVERLAY:
 			_players_changed()
 		(pause_panel.get_meta("first") as Button).grab_focus())
+
+
+## PHOTO MODE (PhotoMode): the race stays paused, this Hud with its pause menu goes out of the
+## picture until it closes (PhotoMode hides `root`; the menu itself stays "shown" under it, so
+## what hides while the menu is up, the HOW TO DRIVE card, stays hidden); then the menu is back,
+## on the entry that opened it.
+func _open_photo() -> void:
+	if (photo != null and is_instance_valid(photo)) or race.online or not get_tree().paused:
+		return
+	photo = PhotoMode.new()
+	race.add_child(photo)
+	photo.closed.connect(_photo_closed)
+	photo.start(race, self)
+
+
+func _photo_closed() -> void:
+	photo = null
+	var b: Control = _photo_item if _photo_item != null else pause_panel.get_meta("first")
+	b.grab_focus()
 
 
 func _toggle_pause() -> void:
@@ -964,9 +1025,16 @@ func _process(delta: float) -> void:
 	elif k.star_time > 0.0:
 		fill = clampf(k.star_time / 7.0, 0.0, 1.0)
 		col = Hl2Style.BRIGHT
+	elif k.draft > 0.02:
+		# in another kart's wake: the slipstream charging (full, it fires a boost)
+		fill = clampf(k.draft, 0.0, 1.0)
+		col = SLIP_BLUE
 	for i in aux_bar.size():
 		aux_bar[i].color = col if float(i) / aux_bar.size() < fill else Color(col.r, col.g, col.b, 0.12)
-	aux_label.text = "AUX POWER" if not k.drifting else ("DRIFT" if k.drift_level == 0 else ("MINI-TURBO" if k.drift_level == 1 else "SUPER TURBO"))
+	if k.drifting:
+		aux_label.text = "DRIFT" if k.drift_level == 0 else ("MINI-TURBO" if k.drift_level == 1 else "SUPER TURBO")
+	else:
+		aux_label.text = "SLIPSTREAM" if k.draft > 0.02 and k.boost_time <= 0.0 and k.star_time <= 0.0 else "AUX POWER"
 	_update_item(k, delta)
 	_update_lock(k, delta)
 	_update_notice(k, delta)
@@ -990,6 +1058,13 @@ func _fade_big(delta: float) -> void:
 		big.modulate.a = clampf(big_t * 2.0, 0.0, 1.0)
 		if big_t <= 0.0:
 			big.text = ""
+	if flair_lbl != null and _flair_t > 0.0:
+		_flair_t -= delta
+		var pop := clampf((FLAIR_TIME - _flair_t) / 0.15, 0.0, 1.0)
+		flair_lbl.scale = Vector2.ONE * lerpf(1.35, 1.0, pop)
+		flair_lbl.modulate.a = clampf(_flair_t * 3.0, 0.0, 1.0)
+		if _flair_t <= 0.0:
+			flair_lbl.visible = false
 
 
 func _update_item(k: Kart, delta: float) -> void:

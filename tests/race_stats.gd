@@ -3,7 +3,9 @@ extends Node
 ## branches, how often each branch was taken, completed and fallen off. A cave (kind "cave": entered
 ## only by falling in, never taken on purpose) gets its own line: falls in, drives out, rescues down
 ## there; it is no shortcut, so the criteria never ask for it to be taken.
-## usage: godot --headless --path . res://tests/race_stats.tscn -- <seconds> <time_scale> <laps> [difficulty] [track] [hazards] [--seed N] [--why] [--branches <track.json>] [--hazards <list.json>]
+## usage: godot --headless --path . res://tests/race_stats.tscn -- <seconds> <time_scale> <laps> [difficulty] [track] [hazards] [--seed N] [--why] [--plain] [--branches <track.json>] [--hazards <list.json>]
+## --plain races without slipstreams and tricks (to compare lap times with and without them); the
+## JUICE line counts both, and the flights long enough for a trick.
 ## --branches adds another track JSON's branches to the running track before the start: no
 ## road is built for them, so it only smoke-tests the route, AI and respawn code on them.
 ## The sixth plain argument turns the track hazards off (0) or on (1, the default); --hazards
@@ -25,6 +27,7 @@ var _extra: Array = []  # --branches: branch entries still to add
 var _hz_list: Array = []  # --hazards: the hazard list still to swap in
 var _hz_hits := {}  # kart -> track hazard hits
 var _hz_last := {}  # kart -> race seconds of its last hazard hit
+var _air_bins := {}  # flights by their seconds in the air ("0.3": 0.3 s to under 0.45 s)
 var _hz_rescues := 0  # scanner rescues within 10 s of a hazard hit (a hit should never need one)
 ## per kart: {"falls", "sinks", "scans", "levels", "state", "route", "u"} plus per branch
 ## {"take", "done", "left", "falls", "respawns"} under "b<index>"
@@ -86,8 +89,15 @@ func _physics_process(delta: float) -> void:
 		_swap_hazards()
 	if race.track.hazards and not race.track.hazards.noted.is_connected(_on_hazard):
 		race.track.hazards.noted.connect(_on_hazard)
+	var plain := "--plain" in OS.get_cmdline_user_args()
 	for k in race.karts:
 		_watch(k)
+		if plain:
+			k._draft_rest = 9.0
+			var ai := k.controller as AIController
+			if ai:
+				ai._trick_rolled = true
+				ai._trick_wants = false
 	if t > _next:
 		_next += 10.0
 		var line := "t=%.0f " % t
@@ -192,6 +202,21 @@ func _watch(k: Kart) -> void:
 	st["state"] = k.state
 	st["route"] = r
 	st["u"] = k.route_u if r >= 0 else 0.0
+	# flights: how many last long enough for a trick, and the longest
+	if k.grounded or k.state != Kart.State.NORMAL:
+		var air := float(st.get("air", 0.0))
+		if air >= 0.2 and k.state == Kart.State.NORMAL and race.racing:
+			var bin := "0.2" if air < 0.3 else ("0.3" if air < 0.45 else ("0.45" if air < 0.6 else ("0.6" if air < 1.0 else "1.0+")))
+			_air_bins[bin] = int(_air_bins.get(bin, 0)) + 1
+		if air >= Kart.TRICK_MIN_AIR and k.state == Kart.State.NORMAL:
+			st["flights"] = int(st.get("flights", 0)) + 1
+			st["longest"] = maxf(float(st.get("longest", 0.0)), air)
+			var at := "%d" % (int(k.lap_progress / 50.0) * 50) if r < 0 else "b%d" % r
+			var places: Dictionary = st.get_or_add("where", {})
+			places[at] = int(places.get(at, 0)) + 1
+		st["air"] = 0.0
+	else:
+		st["air"] = k.air_time
 
 
 func _branch(st: Dictionary, r: int) -> Dictionary:
@@ -216,6 +241,22 @@ func _report() -> void:
 	for lt in laps_all:
 		mean += lt
 	mean /= maxf(laps_all.size(), 1)
+	var drafts := 0
+	var tricks := 0
+	var flights := 0
+	var longest := 0.0
+	var where := {}
+	for k in race.karts:
+		var st: Dictionary = _stats.get(k, {})
+		drafts += k.drafts
+		tricks += k.tricks
+		flights += int(st.get("flights", 0))
+		longest = maxf(longest, float(st.get("longest", 0.0)))
+		for at in st.get("where", {}):
+			where[at] = int(where.get(at, 0)) + int(st["where"][at])
+	print("JUICE slipstreams=%d tricks=%d flights of %.1f s or more=%d (the longest %.2f s) at lap metres / branches %s" % [drafts, tricks,
+		Kart.TRICK_MIN_AIR, flights, longest, where])
+	print("FLIGHTS by seconds in the air: %s" % [_air_bins])
 	print("SUMMARY track=%s finished=%d/%d laps=%d mean_lap=%.2f best_lap=%.2f respawns=%d falls=%d wrong_level=%d" % [Game.settings["track"], finished, race.karts.size(), laps_all.size(), mean, laps_all.min() if not laps_all.is_empty() else 0.0, resp, falls, levels])
 	var branches: Array[TrackBranch] = race.track.path.branches
 	var worst := 0
