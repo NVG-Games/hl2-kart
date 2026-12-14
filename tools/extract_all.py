@@ -1,10 +1,15 @@
 """Extract everything HL2 Kart needs from the Half-Life 2 install into hl2kart/assets.
 
-python -I extract_all.py [--force]
+python -I extract_all.py [--force] [--jobs <n>]
 
 A run only adds what is missing: HL2 models, textures and sounds already in assets/ are kept
 (model materials are still looked up again, so VMT fixes reach materials.json). HL1 models are
 always converted again (about a second). --force converts the HL2 models again too.
+
+The work is cut into pieces that do not depend on each other (a model, a sound, a sky, ...) and
+--jobs processes take them in turn (by default one per processor thread, eight at most; 1 does
+it all in this process). What they made is put together in the lists' own order, so the data
+files come out the same however many processes there were.
 
 The whole run rebuilds assets/data/models.json and voices.json from these lists. To add a few new
 entries to an assets/ folder that is already built, without the full run, use tools/extract_extra.py.
@@ -34,7 +39,7 @@ BODYGROUPS = {"models/zombie/classic.mdl": {"headcrab1": 1}}
 
 # Half-Life 1 (GoldSrc) racers: Gordon's HEV model; Shephard from Opposing Force if
 # installed (gearbox/), otherwise the HD HECU marine in the gas mask.
-from steam_paths import HL1_ROOT  # noqa: E402
+from steam_paths import HL1_ROOT, game_path  # noqa: E402
 HL1_MODELS = [
     ("hl1/gordon", ["valve/models/player/gordon/gordon.mdl"], {"body": 1}),
     ("hl1/shephard", ["gearbox/models/player/shephard/shephard.mdl", "valve_hd/models/hgrunt.mdl"],
@@ -805,7 +810,7 @@ def log(*a):
 def hl1_sound(rel):
     """Copy Half-Life's valve/sound/<rel> to assets/sound/hl1src ("!" becomes "_x").
     Returns the path under assets/, or None if this install lacks it."""
-    src = os.path.join(HL1_ROOT, "valve", "sound", rel)
+    src = game_path(HL1_ROOT, "valve", "sound", rel)
     if not os.path.exists(src):
         log("  -- missing HL1 sound", rel)
         return None
@@ -815,8 +820,7 @@ def hl1_sound(rel):
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         with open(src, "rb") as fsrc:
             wav, _ = sounds.convert_wav(fsrc.read())
-        with open(dst, "wb") as fdst:
-            fdst.write(wav)
+        sounds.write_whole(dst, wav)
     return dst_rel
 
 
@@ -903,7 +907,7 @@ def convert_hl1(lib, key, candidates, bg, kind):
     """Convert an HL1 racer or spectator from the first candidate this install has. Returns its models.json
     entry, or None when it has none of them. Its textures' materials go into lib.db."""
     import goldsrc_mdl
-    src = next((os.path.join(HL1_ROOT, c) for c in candidates if os.path.exists(os.path.join(HL1_ROOT, c))), None)
+    src = next((game_path(HL1_ROOT, c) for c in candidates if os.path.exists(game_path(HL1_ROOT, c))), None)
     if src is None:
         log("  -- missing HL1 model", key)
         return None
@@ -927,7 +931,7 @@ def convert_hl1_prop(lib, name):
     """Convert valve/models/<name>.mdl. Returns (key, its models.json entry), or None when this install lacks
     it or it does not convert (both are logged). Its textures' materials go into lib.db."""
     import goldsrc_mdl
-    src = os.path.join(HL1_ROOT, "valve", "models", name + ".mdl")
+    src = game_path(HL1_ROOT, "valve", "models", name + ".mdl")
     if not os.path.exists(src):
         log("  -- missing HL1 prop", name)
         return None
@@ -947,7 +951,7 @@ def convert_hl1_prop(lib, name):
 def anims_source_exists(fs, src):
     """Whether this install has the model an ANIMS entry reads (an "hl1:" one under HL1_ROOT)."""
     if src.startswith("hl1:"):
-        return os.path.exists(os.path.join(HL1_ROOT, src[len("hl1:"):]))
+        return os.path.exists(game_path(HL1_ROOT, src[len("hl1:"):]))
     return fs.exists(src)
 
 
@@ -963,7 +967,7 @@ def write_anims(fs, keys=None):
         try:
             if src.startswith("hl1:"):
                 import goldsrc_anim
-                got = goldsrc_anim.anims(os.path.join(HL1_ROOT, src[len("hl1:"):]), list(names.values()))
+                got = goldsrc_anim.anims(game_path(HL1_ROOT, src[len("hl1:"):]), list(names.values()))
             else:
                 got = mdl_anim.anims(fs, src, list(names.values()))
         except Exception as e:  # noqa
@@ -978,129 +982,223 @@ def write_anims(fs, keys=None):
         log("animations", key, ", ".join("%s %d frames" % (k, v["frames"]) for k, v in out.items()))
 
 
+# ---------------------------------------------------------------- the pieces of a run
+# what a process that takes pieces works with: its own view of the game's files and its own
+# material library (set up once a process)
+_W = {}
+
+# animated sprites -> flipbook sheets: material -> (columns, rows)
+SHEETS = {"sprites/zerogxplode": (5, 3)}
+
+# HL1 voices straight from the Half-Life folder: the HEV suit speaks for Gordon,
+# HECU radio chatter for Shephard
+HL1_VOICES = {
+    "gordon": {"hit": ["fvox/bell.wav", "fvox/acquired.wav", "fvox/boop.wav"],
+               "hurt": ["fvox/minor_lacerations.wav", "fvox/major_fracture.wav", "fvox/blood_loss.wav",
+                        "fvox/armor_compromised.wav"],
+               "win": ["fvox/power_restored.wav", "fvox/medical_repaired.wav"],
+               "start": ["fvox/hev_logon.wav"]},
+    "shephard": {"hit": ["hgrunt/c2a3_hg_laugh.wav", "hgrunt/yeah!.wav", "hgrunt/affirmative!.wav"],
+                 "hurt": ["hgrunt/gr_pain1.wav", "hgrunt/gr_pain3.wav", "hgrunt/damn!.wav", "hgrunt/shit!.wav"],
+                 "win": ["hgrunt/c2a3_hg_laugh.wav", "hgrunt/yessir!.wav"],
+                 "start": ["hgrunt/go!.wav", "hgrunt/move!.wav"]},
+}
+
+
+def jobs_wanted():
+    """--jobs <n>, or a process per processor thread (eight at most)."""
+    if "--jobs" in sys.argv:
+        return max(1, int(sys.argv[sys.argv.index("--jobs") + 1]))
+    return max(1, min(8, os.cpu_count() or 1))
+
+
+def _worker_init(force):
+    global FORCE
+    FORCE = force
+    _W["fs"] = srcfs.GameFS()
+    _W["lib"] = materials.MaterialLib(_W["fs"], ASSETS)
+
+
+def _sheet(fs, spr, cols, rows):
+    from PIL import Image
+    import vtf as vtfmod
+    d = fs.read("materials/" + spr + ".vtf")
+    if d is None:
+        return
+    first, info = vtfmod.decode(d, 0)
+    w, h = first.size
+    sheet = Image.new("RGBA", (w * cols, h * rows))
+    for f in range(min(info["frames"], cols * rows)):
+        im, _ = vtfmod.decode(d, f)
+        sheet.paste(im, ((f % cols) * w, (f // cols) * h))
+    out = os.path.join(ASSETS, "materials", spr + "_sheet.png")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    sheet.save(out)
+    log("sheet", spr, info["frames"])
+
+
+def _sky(lib, s):
+    sky_dir = os.path.join(ASSETS, "sky")
+    os.makedirs(sky_dir, exist_ok=True)
+    for face in ("rt", "lf", "up", "dn", "ft", "bk"):
+        _, p = lib.load_vmt("skybox/" + s + face)
+        tex = (p or {}).get("$basetexture", "skybox/" + s + face)
+        r = lib.export_texture(tex)
+        if r:
+            shutil.copyfile(os.path.join(ASSETS, r["path"]), os.path.join(sky_dir, "%s%s.png" % (s, face)))
+    log("sky", s)
+
+
+def _task(t):
+    """One piece of a run, in whichever process took it. Returns (what it made, the materials it
+    added to its library): the caller puts the materials together in the pieces' order."""
+    fs, lib = _W["fs"], _W["lib"]
+    before = set(lib.db)
+    kind = t[0]
+    out = None
+    if kind == "model":
+        out = convert_model(fs, lib, t[1], t[2], force=FORCE)
+    elif kind == "hl1":
+        entry = convert_hl1(lib, t[1], t[2], t[3], t[4])
+        out = (t[1], entry) if entry else None
+    elif kind == "hl1prop":
+        out = convert_hl1_prop(lib, t[1])
+    elif kind == "anims":
+        write_anims(fs, [t[1]])
+    elif kind == "material":
+        if not fs.exists("materials/" + t[1] + ".vmt"):
+            log("  -- missing material", t[1])
+        else:
+            info = lib.material(t[1])
+            log("material", t[1], info.get("shader"), info.get("albedo"))
+    elif kind == "sheet":
+        _sheet(fs, t[1], t[2], t[3])
+    elif kind == "sky":
+        _sky(lib, t[1])
+    elif kind == "sound":
+        out = sounds.export(fs, t[1], ASSETS)
+    elif kind == "hl1sound":
+        out = hl1_sound(t[1])
+    else:
+        raise ValueError("unknown piece: %r" % (t,))
+    return out, {k: lib.db[k] for k in lib.db if k not in before}
+
+
+def _unique(names):
+    seen = set()
+    out = []
+    for n in names:
+        if n not in seen:
+            seen.add(n)
+            out.append(n)
+    return out
+
+
 def main():
     t0 = time.time()
+    jobs = jobs_wanted()
     fs = srcfs.GameFS()
-    lib = materials.MaterialLib(fs, ASSETS)
     os.makedirs(ASSETS, exist_ok=True)
     data_dir = os.path.join(ASSETS, "data")
     os.makedirs(data_dir, exist_ok=True)
 
-    # ---- models ----
-    model_index = {}
-    for kind, path in model_todo():
-        got = convert_model(fs, lib, kind, path, force=FORCE)
-        if got:
-            model_index[got[0]] = got[1]
-    for key, candidates, bg, kind in hl1_jobs():
-        entry = convert_hl1(lib, key, candidates, bg, kind)
-        if entry:
-            model_index[key] = entry
-    for name in HL1_PROPS:
-        got = convert_hl1_prop(lib, name)
-        if got:
-            model_index[got[0]] = got[1]
-    with open(os.path.join(data_dir, "models.json"), "w") as f:
-        json.dump(model_index, f, indent=1)
-    write_anims(fs)
-
-    # ---- world materials ----
-    for m in WORLD_MATERIALS:
-        if not fs.exists("materials/" + m + ".vmt"):
-            log("  -- missing material", m)
-            continue
-        info = lib.material(m)
-        log("material", m, info.get("shader"), info.get("albedo"))
-
-    # ---- animated sprites -> flipbook sheets ----
-    from PIL import Image
-    import vtf as vtfmod
-    for spr, (cols, rows) in {"sprites/zerogxplode": (5, 3)}.items():
-        d = fs.read("materials/" + spr + ".vtf")
-        if d is None:
-            continue
-        first, info = vtfmod.decode(d, 0)
-        w, h = first.size
-        sheet = Image.new("RGBA", (w * cols, h * rows))
-        for f in range(min(info["frames"], cols * rows)):
-            im, _ = vtfmod.decode(d, f)
-            sheet.paste(im, ((f % cols) * w, (f // cols) * h))
-        out = os.path.join(ASSETS, "materials", spr + "_sheet.png")
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        sheet.save(out)
-        log("sheet", spr, info["frames"])
-
-    # ---- skies ----
-    sky_dir = os.path.join(ASSETS, "sky")
-    os.makedirs(sky_dir, exist_ok=True)
-    for s in SKIES:
-        for face in ("rt", "lf", "up", "dn", "ft", "bk"):
-            _, p = lib.load_vmt("skybox/" + s + face)
-            tex = (p or {}).get("$basetexture", "skybox/" + s + face)
-            r = lib.export_texture(tex)
-            if r:
-                shutil.copyfile(os.path.join(ASSETS, r["path"]), os.path.join(sky_dir, "%s%s.png" % (s, face)))
-        log("sky", s)
-
-    # ---- sounds ----
-    for s in SOUNDS:
-        sounds.export(fs, s, ASSETS)
-    voice_index = {}
-    for who, cats in VOICES.items():
-        voice_index[who] = {}
-        for cat, lst in cats.items():
-            got = [sounds.export(fs, s, ASSETS) for s in lst]
-            voice_index[who][cat] = ["res://assets/" + g for g in got if g]
-    # HL1 voices straight from the Half-Life folder: the HEV suit speaks for Gordon,
-    # HECU radio chatter for Shephard
-    hl1_voices = {
-        "gordon": {"hit": ["fvox/bell.wav", "fvox/acquired.wav", "fvox/boop.wav"],
-                   "hurt": ["fvox/minor_lacerations.wav", "fvox/major_fracture.wav", "fvox/blood_loss.wav",
-                            "fvox/armor_compromised.wav"],
-                   "win": ["fvox/power_restored.wav", "fvox/medical_repaired.wav"],
-                   "start": ["fvox/hev_logon.wav"]},
-        "shephard": {"hit": ["hgrunt/c2a3_hg_laugh.wav", "hgrunt/yeah!.wav", "hgrunt/affirmative!.wav"],
-                     "hurt": ["hgrunt/gr_pain1.wav", "hgrunt/gr_pain3.wav", "hgrunt/damn!.wav", "hgrunt/shit!.wav"],
-                     "win": ["hgrunt/c2a3_hg_laugh.wav", "hgrunt/yessir!.wav"],
-                     "start": ["hgrunt/go!.wav", "hgrunt/move!.wav"]},
-    }
-    for who, cats in hl1_voices.items():
-        voice_index[who] = {}
-        for cat, lst in cats.items():
-            got = [hl1_sound(rel) for rel in lst]
-            voice_index[who][cat] = ["res://assets/" + g for g in got if g]
-    for rel in HL1_SOUNDS:
-        hl1_sound(rel)
-    voice_index["_vox"] = [line.split() for line in VOX_SENTENCES]
-    voice_index["_crowd"] = {}
-    for role, cats in CROWD_VOICES.items():
-        voice_index["_crowd"][role] = {}
-        for cat, lst in cats.items():
-            got = [hl1_sound(s[4:]) if s.startswith("hl1:") else sounds.export(fs, s, ASSETS) for s in lst]
-            voice_index["_crowd"][role][cat] = ["res://assets/" + g for g in got if g]
-    with open(os.path.join(data_dir, "voices.json"), "w") as f:
-        json.dump(voice_index, f, indent=1)
+    # ---- every piece of the run: models, animations, world materials, sprite sheets, skies, sounds ----
+    tasks = [("model", kind, path) for kind, path in model_todo()]
+    tasks += [("hl1", key, candidates, bg, kind) for key, candidates, bg, kind in hl1_jobs()]
+    tasks += [("hl1prop", name) for name in HL1_PROPS]
+    tasks += [("anims", key) for key in ANIMS]
+    tasks += [("material", m) for m in WORLD_MATERIALS]
+    tasks += [("sheet", spr, cols, rows) for spr, (cols, rows) in SHEETS.items()]
+    tasks += [("sky", s) for s in SKIES]
+    crowd = [s for cats in CROWD_VOICES.values() for lst in cats.values() for s in lst]
+    hl2_sounds = list(SOUNDS) + [s for cats in VOICES.values() for lst in cats.values() for s in lst]
+    hl2_sounds += [s for s in crowd if not s.startswith("hl1:")]
     # the whole soundtrack (for the menu jukebox), stingers excluded
-    for m in fs.glob(lambda k: k.startswith("sound/music/") and k.endswith(".mp3") and "/stingers/" not in k):
-        sounds.export(fs, m[len("sound/"):], ASSETS)
-    log("sounds done")
+    hl2_sounds += [m[len("sound/"):] for m in fs.glob(
+        lambda k: k.startswith("sound/music/") and k.endswith(".mp3") and "/stingers/" not in k)]
+    hl1_sounds = [rel for cats in HL1_VOICES.values() for lst in cats.values() for rel in lst]
+    hl1_sounds += list(HL1_SOUNDS) + [s[4:] for s in crowd if s.startswith("hl1:")]
+    tasks += [("sound", s) for s in _unique(hl2_sounds)] + [("hl1sound", rel) for rel in _unique(hl1_sounds)]
 
-    # ---- surface properties + impact sounds for the props we use ----
-    props, gs = surface_props(fs)
-    used = {v["surfaceprop"].lower() for v in model_index.values()} | {"default", "metal", "concrete", "dirt",
-                                                                     "grass", "gravel", "jeeptire", "metalvehicle",
-                                                                     "wood_crate", "watermelon", "flesh", "water"}
+    pool = None
+    if jobs > 1:
+        import multiprocessing
+        pool = multiprocessing.Pool(jobs, initializer=_worker_init, initargs=(FORCE,))
+        log("extracting with %d processes" % jobs)
+    else:
+        _worker_init(FORCE)
+
+    def run_all(todo):
+        return pool.imap(_task, todo, chunksize=1) if pool else map(_task, todo)
+
+    model_index = {}
+    db = {}
+    snd = {}
+    hl1 = {}
+    try:
+        for t, (out, mats) in zip(tasks, run_all(tasks)):
+            for k, v in mats.items():
+                db.setdefault(k, v)
+            if t[0] in ("model", "hl1", "hl1prop"):
+                if out:
+                    model_index[out[0]] = out[1]
+            elif t[0] == "sound":
+                snd[t[1]] = out
+            elif t[0] == "hl1sound":
+                hl1[t[1]] = out
+        with open(os.path.join(data_dir, "models.json"), "w") as f:
+            json.dump(model_index, f, indent=1)
+
+        # ---- voices: who says what, from the sounds above ----
+        def res(lst, table):
+            return ["res://assets/" + table[s] for s in lst if table.get(s)]
+
+        voice_index = {}
+        for who, cats in VOICES.items():
+            voice_index[who] = {cat: res(lst, snd) for cat, lst in cats.items()}
+        for who, cats in HL1_VOICES.items():
+            voice_index[who] = {cat: res(lst, hl1) for cat, lst in cats.items()}
+        voice_index["_vox"] = [line.split() for line in VOX_SENTENCES]
+        voice_index["_crowd"] = {}
+        for role, cats in CROWD_VOICES.items():
+            voice_index["_crowd"][role] = {}
+            for cat, lst in cats.items():
+                got = [hl1.get(s[4:]) if s.startswith("hl1:") else snd.get(s) for s in lst]
+                voice_index["_crowd"][role][cat] = ["res://assets/" + g for g in got if g]
+        with open(os.path.join(data_dir, "voices.json"), "w") as f:
+            json.dump(voice_index, f, indent=1)
+        log("sounds done")
+
+        # ---- surface properties + impact sounds for the props we use ----
+        props, gs = surface_props(fs)
+        used = {v["surfaceprop"].lower() for v in model_index.values()} | {"default", "metal", "concrete", "dirt",
+                                                                         "grass", "gravel", "jeeptire", "metalvehicle",
+                                                                         "wood_crate", "watermelon", "flesh", "water"}
+        kinds = ("impacthard", "impactsoft", "scraperough", "scrapesmooth", "break", "rolling")
+        waves = []
+        for sp in sorted(used):
+            p = props.get(sp) or {}
+            for kind in kinds:
+                name = p.get(kind)
+                if name and name.lower() in gs:
+                    waves += gs[name.lower()]["waves"]
+        more = [w for w in _unique(waves) if w not in snd]
+        for w, (out, _) in zip(more, run_all([("sound", w) for w in more])):
+            snd[w] = out
+    finally:
+        if pool:
+            pool.close()
+            pool.join()
     out = {}
     for sp in sorted(used):
         p = props.get(sp)
         if not p:
             continue
         e = {k: p[k] for k in ("density", "elasticity", "friction", "dampening", "gamematerial") if k in p}
-        for snd in ("impacthard", "impactsoft", "scraperough", "scrapesmooth", "break", "rolling"):
-            name = p.get(snd)
+        for kind in kinds:
+            name = p.get(kind)
             if name and name.lower() in gs:
-                waves = [sounds.export(fs, w, ASSETS) for w in gs[name.lower()]["waves"]]
-                e[snd] = ["res://assets/" + w for w in waves if w]
+                e[kind] = ["res://assets/" + snd[w] for w in gs[name.lower()]["waves"] if snd.get(w)]
         out[sp] = e
     with open(os.path.join(data_dir, "surfaceprops.json"), "w") as f:
         json.dump(out, f, indent=1)
@@ -1110,21 +1208,21 @@ def main():
     fdir = os.path.join(ASSETS, "fonts")
     os.makedirs(fdir, exist_ok=True)
     for fn in FONTS:
-        src = os.path.join(srcfs.HL2_ROOT, "hl2", "resource", fn)
+        src = game_path(srcfs.HL2_ROOT, "hl2", "resource", fn)
         if os.path.exists(src):
             shutil.copyfile(src, os.path.join(fdir, fn))
 
     # ---- vehicle script (jeep physics) ----
-    shutil.copyfile(os.path.join(srcfs.HL2_ROOT, "hl2", "scripts", "vehicles", "jeep_test.txt"),
+    shutil.copyfile(game_path(srcfs.HL2_ROOT, "hl2", "scripts", "vehicles", "jeep_test.txt"),
                     os.path.join(data_dir, "jeep_test.txt"))
     mpath = os.path.join(data_dir, "materials.json")
-    db = {}
+    old = {}
     if os.path.exists(mpath):
         with open(mpath) as f:
-            db = json.load(f)
-    db.update(lib.db)
+            old = json.load(f)
+    old.update(db)
     with open(mpath, "w") as f:
-        json.dump(db, f, indent=1)
+        json.dump(old, f, indent=1)
     log("done in %.1fs" % (time.time() - t0))
 
 

@@ -15,6 +15,7 @@ from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import goldsrc_bsp as gb  # noqa: E402
+import materials  # noqa: E402
 from bsp_common import Atlas, to_godot, save_lightmap, write_world, write_collision  # noqa: E402
 
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
@@ -66,8 +67,9 @@ class TextureBank:
         out = os.path.join(ASSETS, rel)
         os.makedirs(os.path.dirname(out), exist_ok=True)
         if not os.path.exists(out):
-            Image.fromarray(rgba, "RGBA" if name.startswith("{") else None).convert(
-                "RGBA" if name.startswith("{") else "RGB").save(out)
+            # (whole or not at all: maps converted at once share these textures)
+            materials.save_png(Image.fromarray(rgba, "RGBA" if name.startswith("{") else None).convert(
+                "RGBA" if name.startswith("{") else "RGB"), out)
         self.done[name] = (rel, w, h, name.startswith("{"))
         return self.done[name]
 
@@ -272,5 +274,5 @@ if __name__ == "__main__":
             clips.setdefault(int(idx), []).append(("xyz".index(ax), -1.0 if op == "<" else 1.0, float(val)))
         else:
             names.append(a)
-    maps = [os.path.join(gb.HL1_ROOT, "valve", "maps", m + ".bsp") for m in names]
+    maps = [gb.game_path(gb.HL1_ROOT, "valve", "maps", m + ".bsp") for m in names]
     convert(key, sc, maps, clips=clips)

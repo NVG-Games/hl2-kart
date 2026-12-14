@@ -1,4 +1,4 @@
-# Builds the Windows download and drafts a GitHub release for it.
+# Builds the Windows and the Linux (Steam Deck) downloads and drafts a GitHub release for them.
 # Runs when version.json changes on main (a release), or by hand from the Actions tab.
 # The release stays a draft until a maintainer reviews and publishes it.
 name: Release build
@@ -45,3 +45,30 @@ jobs:
             gh release create "$tag" dist/*.zip --draft --target "$GITHUB_SHA" \
               --title "Half-Life 2: Kart $tag" --notes-file notes.md
           fi
+
+  # the Linux download, added to the draft the Windows job made
+  linux:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache Godot and Python downloads
+        uses: actions/cache@v4
+        with:
+          path: .cache/release
+          key: release-downloads-linux-${{ hashFiles('tools/package_release.py') }}
+
+      - name: Build the download
+        run: python tools/package_release.py --platform linux
+
+      - name: Add it to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(python -c "import json; print(json.load(open('version.json'))['version'])")
+          gh release upload "v$ver" dist/*.tar.gz --clobber

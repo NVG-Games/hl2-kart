@@ -343,7 +343,7 @@ def loop_path(pts, step=6.0):
 def build(arena_id, plot=None):
     a = ARENAS[arena_id]
     unit = 0.0254 * a["scale"]
-    path = os.path.join(gb.HL1_ROOT, "valve", "maps", a["map"] + ".bsp")
+    path = gb.game_path(gb.HL1_ROOT, "valve", "maps", a["map"] + ".bsp")
     if not os.path.exists(path):
         # (the game lists an arena that is not built as "not built on this computer yet")
         print("%s: %s is not in this Half-Life (%s): the arena is left out" % (arena_id, a["map"] + ".bsp", path))

@@ -1,0 +1,52 @@
+# Builds the Linux (Steam Deck) download and tries it: its own Python has numpy and Pillow, its
+# launcher starts its own Godot, and every script of the game compiles there.
+# Runs when the packaging or the launcher changes on dev, or by hand from the Actions tab.
+name: Linux download
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - tools/package_release.py
+      - "Play HL2 Kart.sh"
+      - .github/workflows/linux-package.yml
+  workflow_dispatch:
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache Godot and Python downloads
+        uses: actions/cache@v4
+        with:
+          path: .cache/release
+          key: release-downloads-linux-${{ hashFiles('tools/package_release.py') }}
+
+      - name: Build the download
+        run: python tools/package_release.py --platform linux
+
+      - name: The download runs
+        # a parse error leaves Godot idle: the timeout ends the step
+        timeout-minutes: 5
+        run: |
+          mkdir try
+          tar -xzf dist/HL2Kart-v*-linux.tar.gz -C try
+          cd try/HL2Kart
+          test -x "Play HL2 Kart.sh"
+          test -x runtime/godot/godot
+          runtime/python/bin/python3 -c "import numpy, PIL; print('numpy', numpy.__version__, 'Pillow', PIL.__version__)"
+          runtime/python/bin/python3 tools/check_paths.py
+          runtime/python/bin/python3 tools/steam_paths.py --json
+          sh "Play HL2 Kart.sh" --headless res://tests/check_scripts.tscn
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HL2Kart-linux
+          path: dist/*.tar.gz
+          retention-days: 7

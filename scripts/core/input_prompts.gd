@@ -219,6 +219,9 @@ func pad_style() -> String:
 			return "steamdeck"
 		"generic":
 			return "generic"
+	# on a Steam Deck its own controls come through Steam as an Xbox pad: show the Deck's buttons
+	if Game.on_steam_deck() and (det == "" or det in ["xbox", "xbox360"]):
+		return "steamdeck"
 	return det if det != "" else "xbox"
 
 

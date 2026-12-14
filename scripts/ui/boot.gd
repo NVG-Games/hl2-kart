@@ -81,8 +81,9 @@ func _build_ui() -> void:
 	col.add_child(_label("First start  ·  v%s" % Game.version, 18, ORANGE))
 	col.add_child(_label("This game is built from your own copies of Half-Life 2 and Half-Life. Nothing from Valve "
 		+ "comes with the download: the first start reads your games' files and builds the models, textures, "
-		+ "sounds, music and tracks on this computer. It takes 3 to 6 minutes and about 2 GB of disk space. "
-		+ "Near the end a second window opens for a minute to draw the menu pictures; let it finish.", 17, DIM))
+		+ "sounds, music and tracks on this computer. It takes 2 to 5 minutes (longer from a hard disk) and "
+		+ "about 2 GB of disk space. Near the end a second window opens for half a minute to draw the menu "
+		+ "pictures; let it finish.", 17, DIM))
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 18)
@@ -131,11 +132,16 @@ func _build_ui() -> void:
 
 
 # ---------------------------------------------------------------- games
+## The Python that builds the content: the download's own (runtime/python: python.exe on Windows,
+## bin/python3 on Linux), else one on the PATH that has numpy and Pillow.
 func _find_python() -> String:
-	var bundled := ProjectSettings.globalize_path("res://runtime/python/python.exe")
-	if FileAccess.file_exists(bundled):
-		return bundled
-	for exe in ["python", "py", "python3"]:
+	for own in ["res://runtime/python/python.exe", "res://runtime/python/bin/python3"]:
+		var bundled := ProjectSettings.globalize_path(own)
+		if FileAccess.file_exists(bundled):
+			return bundled
+	# (Linux has no "python" on many systems, Windows no "python3")
+	var names := ["python", "py", "python3"] if OS.get_name() == "Windows" else ["python3", "python"]
+	for exe in names:
 		var out := []
 		if OS.execute(exe, ["-c", "import numpy, PIL; print('ok')"], out, true) == 0 and "ok" in "".join(out):
 			return exe
@@ -145,7 +151,8 @@ func _find_python() -> String:
 func _detect() -> void:
 	if _python == "":
 		_error.text = "Python with numpy and Pillow was not found. The download from GitHub Releases includes it; " \
-			+ "when running from source, install Python 3 and run: pip install numpy pillow"
+			+ "when running from source, install Python 3 and run: pip install numpy pillow" \
+			+ ("" if OS.get_name() == "Windows" else "  (or your system's packages: python3-numpy and python3-pil)")
 		_build.disabled = true
 		focus_default.call_deferred()
 		return

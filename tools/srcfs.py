@@ -6,7 +6,7 @@ same file the game itself would load.
 import os
 import struct
 
-from steam_paths import HL2_ROOT  # noqa: E402  (env HL2_ROOT or the Steam library)
+from steam_paths import HL2_ROOT, game_path  # noqa: E402  (env HL2_ROOT or the Steam library)
 
 
 class VPK:
@@ -73,7 +73,7 @@ class GameFS:
     def __init__(self, root=HL2_ROOT, games=("hl2", "episodic", "ep2")):
         self.paths = []
         for g in games:
-            gdir = os.path.join(root, g)
+            gdir = game_path(root, g)
             if not os.path.isdir(gdir):
                 continue
             vpks = sorted(f for f in os.listdir(gdir) if f.endswith("_dir.vpk"))
@@ -96,7 +96,8 @@ class GameFS:
                 if name in p.entries:
                     return (p, name)
             else:
-                fp = os.path.join(p, name)
+                # (a loose file: its name on disk may not be in lower case, and on Linux that matters)
+                fp = game_path(p, name)
                 if os.path.isfile(fp) and os.path.getsize(fp) > 0:
                     return (p, fp)
         return None

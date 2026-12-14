@@ -5,10 +5,21 @@ belong to Valve and are extracted here, on the player's machine.
 
 usage: python tools/setup_assets.py [--godot <path to Godot 4.7>] [--from <step>] [--only <step>]
                                     [--hl2 <folder>] [--hl1 <folder>] [--status <file>] [--log <file>]
+                                    [--jobs <n>]
 steps: extract, music, skies, tracks, import, ui
 
 The game's first-start screen (scenes/boot.tscn) runs this with --status (a JSON
 progress file it polls) and --log (all output, for when something goes wrong).
+
+What takes the time, and how it is kept short:
+- the tools that do not depend on each other run at once, a process each (--jobs, by default as
+  many as the processor has threads, eight at most): the skies, the seven circuits and the arena
+  are nine jobs, and extract_all.py spreads its own work the same way;
+- while they are built, Godot already imports what extract_all.py made (most of the files); a
+  second, short import then takes the tracks and the skies;
+- Godot's output always comes here through a pipe and is written to the log from here. Godot
+  writing straight into a file takes about 40 ms a line (it flushes each one), and its import
+  prints fifteen thousand: that alone made the first start ten minutes longer.
 """
 import argparse
 import json
@@ -17,6 +28,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -29,10 +41,18 @@ sys.path.insert(0, HERE)
 CIRCUITS = ["city17_circuit", "ct17", "black_mesa", "xen", "surface_tension", "nova_prospekt", "white_forest"]
 # battle arenas built by arena.py from Half-Life's own deathmatch maps
 ARENAS = ["dm_crossfire"]
+# seconds each takes to build next to the others (for the order they start in and the progress bar)
+CIRCUIT_COST = {"ct17": 39, "white_forest": 36, "city17_circuit": 30, "nova_prospekt": 29, "dm_crossfire": 25,
+                "surface_tension": 22, "xen": 14, "black_mesa": 5, "skies": 15}
+# what tests/render_ui_assets.gd prints as it finishes a set of pictures, and how many sets there are
+UI_MARKS = ("track card ", "arena card ", "background ", "icons ")
+UI_PICTURES = len(CIRCUITS) + len(ARENAS) + 4 + 1
 HL1_SKIES = ["desert", "alien1", "xen8", "neb7"]
 STEPS = ["extract", "music", "skies", "tracks", "import", "ui"]
-# share of the total time each step takes (for the progress bar)
-WEIGHTS = {"extract": 30, "music": 1, "skies": 6, "tracks": 31, "import": 22, "ui": 19}
+# share of the total time each step takes (for the progress bar): seconds on a PC with a fast
+# processor and a hard disk, December 2026 (the skies and the tracks are built at once, and the
+# first import runs next to them: about a minute for the three)
+WEIGHTS = {"extract": 45, "music": 1, "skies": 5, "tracks": 30, "import": 30, "ui": 45}
 LABELS = {"extract": "Extracting models, textures, sounds and music", "music": "Indexing the soundtrack",
           "skies": "Building the skies",
           "tracks": "Building Highway 17, CT17, Black Mesa, Xen, Surface Tension, Nova Prospekt, White Forest and the Crossfire arena",
@@ -41,14 +61,47 @@ LABELS = {"extract": "Extracting models, textures, sounds and music", "music": "
 
 LOG = None  # open file when --log is given: all output goes there
 STATUS = None  # path of the JSON progress file when --status is given
+JOBS = 1  # tools run at once (--jobs)
+_log_lock = threading.Lock()
 
 
 def log(*a):
     line = "[setup] " + " ".join(str(x) for x in a)
-    print(line, flush=True)
-    if LOG:
-        LOG.write(line + "\n")
-        LOG.flush()
+    with _log_lock:
+        print(line, flush=True)
+        if LOG:
+            LOG.write(line + "\n")
+            LOG.flush()
+
+
+def memory_gb():
+    """This computer's memory in GB (8 when it can not be told)."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            class Status(ctypes.Structure):
+                _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
+                    (n, ctypes.c_ulonglong) for n in ("total", "free", "page_total", "page_free", "virtual_total",
+                                                      "virtual_free", "extended")]
+
+            st = Status()
+            st.length = ctypes.sizeof(Status)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+                return st.total / 2.0 ** 30
+        else:
+            return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2.0 ** 30
+    except (OSError, ValueError, AttributeError):
+        pass
+    return 8.0
+
+
+def default_jobs():
+    """Tools to run at once: a processor thread each, eight at most, two at least, and no more than
+    the memory holds: a circuit's build takes up to 460 MB and Godot imports next to them, so one
+    for every 0.75 GB above the first 2."""
+    by_memory = int((memory_gb() - 2.0) / 0.75)
+    return max(2, min(8, os.cpu_count() or 2, by_memory))
 
 
 def status(**kw):
@@ -60,30 +113,163 @@ def status(**kw):
     os.replace(tmp, STATUS)
 
 
-def run(args, cwd=HERE):
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def start(args, cwd=HERE, tag="", on_line=None):
+    """Starts a tool; its output comes through a pipe and goes line by line to the console or the
+    log (and to on_line). Never straight into the log file: see the top of this file.
+    Returns (process, the thread that reads its output)."""
     log(" ".join(str(x) for x in args))
     kw = {}
-    if LOG:
-        kw = {"stdout": LOG, "stderr": subprocess.STDOUT}
-        if sys.platform == "win32":
-            kw["creationflags"] = subprocess.CREATE_NO_WINDOW
-    r = subprocess.run([str(x) for x in args], cwd=cwd, **kw)
-    if r.returncode != 0:
-        raise SystemExit("step failed (exit code %d): %s" % (r.returncode, " ".join(str(x) for x in args)))
+    if LOG and sys.platform == "win32":
+        kw["creationflags"] = subprocess.CREATE_NO_WINDOW
+    p = subprocess.Popen([str(x) for x in args], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         stdin=subprocess.DEVNULL, **kw)
+
+    def pump():
+        for raw in p.stdout:
+            line = _ANSI.sub("", raw.decode("utf-8", "replace")).rstrip()
+            if not line:
+                continue
+            if on_line:
+                on_line(line)
+            with _log_lock:
+                if LOG:
+                    LOG.write(tag + line + "\n")
+                else:
+                    try:
+                        print(tag + line, flush=True)
+                    except UnicodeEncodeError:
+                        print((tag + line).encode("ascii", "replace").decode(), flush=True)
+        if LOG:
+            with _log_lock:
+                LOG.flush()
+
+    t = threading.Thread(target=pump, daemon=True)
+    t.start()
+    return p, t
 
 
-def run_import(godot):
+def exit_code(rc):
+    """An exit code as people know it: Windows' crash codes are read in hex (0xC0000005)."""
+    return "0x%08X" % (rc & 0xFFFFFFFF) if rc < 0 or rc > 0xFFFF else str(rc)
+
+
+def run(args, cwd=HERE, on_line=None):
+    p, t = start(args, cwd, on_line=on_line)
+    rc = p.wait()
+    t.join()
+    if rc != 0:
+        raise SystemExit("step failed (exit code %s): %s" % (exit_code(rc), " ".join(str(x) for x in args)))
+
+
+def run_all(jobs, on_done=None):
+    """Runs [(name, [args, ...])] with up to JOBS of them at once; a job's own commands run one after
+    another. Each one's lines are marked with its name in the log. The first that fails stops the
+    rest and ends the setup."""
+    todo = list(jobs)
+    running = []
+    failed = None
+
+    def begin(name, cmds, since):
+        p, t = start(cmds[0], tag="[%s] " % name if len(jobs) > 1 else "")
+        running.append((name, cmds, p, t, since))
+
+    while (todo or running) and failed is None:
+        while todo and len(running) < JOBS:
+            name, cmds = todo.pop(0)
+            begin(name, list(cmds), time.time())
+        time.sleep(0.05)
+        for r in list(running):
+            rc = r[2].poll()
+            if rc is None:
+                continue
+            running.remove(r)
+            r[3].join()
+            if rc != 0:
+                failed = (r[1][0], rc)
+                break
+            if len(r[1]) > 1:
+                begin(r[0], r[1][1:], r[4])
+                continue
+            log("%s: done in %.0f s" % (r[0], time.time() - r[4]))
+            if on_done:
+                on_done(r[0])
+    if failed:
+        for r in running:
+            r[2].kill()
+        for r in running:
+            r[2].wait()
+            r[3].join()
+        raise SystemExit("step failed (exit code %s): %s" % (exit_code(failed[1]), " ".join(str(x) for x in failed[0])))
+
+
+_PERCENT = re.compile(r"^\[\s*(\d+)% \] (\w+) \|")
+
+
+def run_import(godot, on_progress=None):
     """Godot's import of thousands of new files now and then dies part way; a second
-    pass picks up where it stopped."""
+    pass picks up where it stopped. on_progress(0..1) follows the import itself (the scan that
+    comes before it is a few seconds)."""
+    def line(s):
+        m = _PERCENT.match(s)
+        if m and on_progress and m.group(2) == "reimport":
+            on_progress(int(m.group(1)) / 100.0)
+
     try:
-        run([godot, "--headless", "--path", ROOT, "--import"], cwd=ROOT)
-    except SystemExit:
-        log("import stopped early, running it again")
-        run([godot, "--headless", "--path", ROOT, "--import"], cwd=ROOT)
+        run([godot, "--headless", "--path", ROOT, "--import"], cwd=ROOT, on_line=line)
+    except SystemExit as e:
+        log("import stopped early (%s), running it again" % str(e.code).split(":")[0])
+        run([godot, "--headless", "--path", ROOT, "--import"], cwd=ROOT, on_line=line)
+
+
+def stop_tree(p):
+    """Stops a tool and whatever it started (Godot's console launcher starts the real Godot)."""
+    if p.poll() is not None:
+        return
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        p.kill()
+    p.wait()
+
+
+def import_while(godot, work, on_import=None):
+    """Godot imports what is there now while work() builds more; a second import then takes what
+    work() made. work() starts only when Godot has listed the files it will import (its scan is
+    over), so it never sees a file that is half written: what appears later is left for the second
+    import. on_import(0..1) follows both imports."""
+    listed = threading.Event()
+
+    def line(s):
+        m = _PERCENT.match(s)
+        if m and m.group(2) == "reimport":
+            listed.set()
+            if on_import:
+                on_import(0.7 * int(m.group(1)) / 100.0)
+
+    p, t = start([godot, "--headless", "--path", ROOT, "--import"], cwd=ROOT, tag="[import] ", on_line=line)
+    try:
+        while not listed.is_set() and p.poll() is None:
+            time.sleep(0.05)
+        work()
+    except BaseException:
+        stop_tree(p)
+        raise
+    rc = p.wait()
+    t.join()
+    if rc != 0:
+        log("the first import stopped early (exit code %s): the second one takes the rest" % exit_code(rc))
+    run_import(godot, (lambda part: on_import(0.7 + 0.3 * part)) if on_import else None)
+
+
+def py_job(script, *args):
+    return [sys.executable, os.path.join(HERE, script)] + list(args)
 
 
 def py(script, *args):
-    run([sys.executable, os.path.join(HERE, script)] + list(args))
+    run(py_job(script, *args))
 
 
 def find_godot(given):
@@ -133,7 +319,7 @@ def music_index():
 
 
 def main():
-    global LOG, STATUS, HL1_ROOT, HL2_ROOT, steam_libraries
+    global LOG, STATUS, JOBS, HL1_ROOT, HL2_ROOT, steam_libraries
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--godot", help="Godot 4.7 executable (default: $GODOT, the Steam copy, or godot on PATH)")
     ap.add_argument("--from", dest="start", choices=STEPS, help="resume from this step")
@@ -142,7 +328,9 @@ def main():
     ap.add_argument("--hl1", help="Half-Life folder (default: found through Steam)")
     ap.add_argument("--status", help="write progress as JSON to this file")
     ap.add_argument("--log", help="append all output to this file")
+    ap.add_argument("--jobs", type=int, default=0, help="tools to run at once (default: by the processor, 2 to 8)")
     a = ap.parse_args()
+    JOBS = a.jobs if a.jobs > 0 else default_jobs()
     if a.hl2:
         os.environ["HL2_ROOT"] = a.hl2
     if a.hl1:
@@ -172,12 +360,13 @@ def build(a, steps):
 
     log("Half-Life 2:", HL2_ROOT, "" if os.path.isdir(HL2_ROOT) else "(NOT FOUND)")
     log("Half-Life:  ", HL1_ROOT, "" if os.path.isdir(HL1_ROOT) else "(NOT FOUND)")
-    if not os.path.isdir(os.path.join(HL2_ROOT, "hl2")):
+    from steam_paths import game_path
+    if not os.path.isdir(game_path(HL2_ROOT, "hl2")):
         raise SystemExit("Half-Life 2 is needed (Steam app 220). Install it, or set HL2_ROOT to its folder.")
-    if not os.path.isdir(os.path.join(HL1_ROOT, "valve")):
+    if not os.path.isdir(game_path(HL1_ROOT, "valve")):
         raise SystemExit("Half-Life is needed (Steam app 70) for Gordon, Shephard and the HL1 tracks. "
                          "Install it, or set HL1_ROOT to its folder.")
-    if not os.path.isdir(os.path.join(HL2_ROOT, "ep2")):
+    if not os.path.isdir(game_path(HL2_ROOT, "ep2")):
         log("Episode Two content (ep2/) not found: update Half-Life 2 on Steam, the episodes ship with it "
             "and the muscle car comes from there.")
     godot = find_godot(a.godot)
@@ -186,34 +375,95 @@ def build(a, steps):
 
     total = float(sum(WEIGHTS[s] for s in steps))
     done = 0.0
-    for k, step in enumerate(steps):
-        log("==== %s" % step)
-        status(state="running", step=step, index=k + 1, total=len(steps), message=LABELS[step],
-               progress=done / total)
+    log("%d tools at once" % JOBS)
+    k = 0
+    while k < len(steps):
+        step = steps[k]
+        t_step = time.time()
+        # the skies and the tracks do not depend on each other: one batch when both are to be built
+        batch = [step]
+        if step == "skies" and k + 1 < len(steps) and steps[k + 1] == "tracks":
+            batch.append("tracks")
+        weight = float(sum(WEIGHTS[s] for s in batch))
+        log("==== %s" % " + ".join(batch))
+
+        def say(part, step=batch[-1], index=k + len(batch), base=done, weight=weight):
+            status(state="running", step=step, index=index, total=len(steps), message=LABELS[step],
+                   progress=(base + weight * min(max(part, 0.0), 1.0)) / total)
+
+        say(0.0)
         if step == "extract":
-            py("extract_all.py")
+            py("extract_all.py", "--jobs", str(JOBS))
         elif step == "music":
             music_index()
-        elif step == "skies":
-            py("make_skies.py")
-            py("hl1_skies.py", *HL1_SKIES)
-        elif step == "tracks":
-            py("track_gen.py", *CIRCUITS)
-            py("arena.py", *ARENAS)
+        elif step in ("skies", "tracks"):
+            # with the import right after them: Godot imports the extracted files meanwhile
+            with_import = k + len(batch) < len(steps) and steps[k + len(batch)] == "import"
+            jobs = []
+            if "skies" in batch:
+                # (Half-Life's skies are added to the list the first tool writes: one after the other)
+                jobs += [("skies", [py_job("make_skies.py"), py_job("hl1_skies.py", *HL1_SKIES)])]
+            if "tracks" in batch:
+                # the longest first: the batch is as long as its longest job when all run at once
+                jobs += [(c, [py_job("track_gen.py", c)]) for c in sorted(CIRCUITS, key=lambda c: -CIRCUIT_COST.get(c, 20))]
+                jobs += [(a_, [py_job("arena.py", a_)]) for a_ in ARENAS]
+            cost = {name: float(CIRCUIT_COST.get(name, 10)) for name, _ in jobs}
+            gone = [0.0]
+
+            if not with_import:
+                def one_done(name, cost=cost, gone=gone, say=say):
+                    gone[0] += cost[name]
+                    say(gone[0] / sum(cost.values()))
+
+                run_all(jobs, one_done)
+            else:
+                batch.append("import")
+                w_jobs, w_imp = weight, float(WEIGHTS["import"])
+                weight += w_imp
+                at = {"jobs": 0.0, "imp": 0.0}
+
+                def tell(base=done, at=at, w_jobs=w_jobs, w_imp=w_imp, index=k + len(batch)):
+                    step_now = "tracks" if at["jobs"] < 1.0 else "import"
+                    status(state="running", step=step_now, index=index - (1 if step_now == "tracks" else 0),
+                           total=len(steps), message=LABELS[step_now],
+                           progress=(base + w_jobs * at["jobs"] + w_imp * at["imp"]) / total)
+
+                def one_done(name, cost=cost, gone=gone, at=at, tell=tell):
+                    gone[0] += cost[name]
+                    at["jobs"] = gone[0] / sum(cost.values())
+                    tell()
+
+                def imp(part, at=at, tell=tell):
+                    at["imp"] = part
+                    tell()
+
+                import_while(godot, lambda jobs=jobs, one_done=one_done: run_all(jobs, one_done), imp)
         elif step == "import":
-            run_import(godot)
+            run_import(godot, say)
         elif step == "ui":
             # portraits, vehicle / item icons, menu backgrounds and track cards (needs a window)
-            run([godot, "--path", ROOT, "--resolution", "1920x1080", "res://tests/render_ui_assets.tscn", "--", "all"], cwd=ROOT)
-            run_import(godot)
-        done += WEIGHTS[step]
+            drawn = [0]
+
+            def ui_line(s, drawn=drawn, say=say):
+                # (the renderer prints a line for each picture set it has finished)
+                if s.startswith(UI_MARKS):
+                    drawn[0] += 1
+                    say(0.8 * drawn[0] / UI_PICTURES)
+
+            run([godot, "--path", ROOT, "--resolution", "1920x1080", "res://tests/render_ui_assets.tscn", "--", "all"], cwd=ROOT,
+                on_line=ui_line)
+            run_import(godot, lambda part, say=say: say(0.8 + 0.2 * part))
+        done += weight
+        log("%s: %.0f s" % (" + ".join(batch), time.time() - t_step))
+        k += len(batch)
     if steps[-1] == "ui":
         # the content is complete: the game checks this before showing its menu
         ver = json.load(open(os.path.join(ROOT, "version.json")))
         with open(os.path.join(ASSETS, "data", "build.json"), "w") as f:
             json.dump({"content": ver.get("content", 1), "game": ver.get("version", ""), "built": time.strftime("%Y-%m-%d %H:%M")}, f)
     status(state="done", progress=1.0, message="Done")
-    log("done in %.0f min" % ((time.time() - t0) / 60.0))
+    took = time.time() - t0
+    log("done in %d min %02d s" % (took // 60, took % 60))
 
 
 if __name__ == "__main__":

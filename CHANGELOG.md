@@ -58,8 +58,35 @@ All notable changes to Half-Life 2: Kart. Versions follow [semantic versioning](
 - HOW TO PLAY > BATTLE.
 - The game content is number 5 (the arena and the strike's sounds are new): a copy whose content
   was built for 0.3.1 builds it again at its next start.
+- Linux and the Steam Deck: `Play HL2 Kart.sh` starts the game, the release workflow builds
+  `HL2Kart-v…-linux.tar.gz` with Godot's Linux build and a Python of its own
+  (`tools/package_release.py --platform linux`), and a workflow builds that download and tries it.
+  The tools find Steam's libraries where Linux keeps them (the distribution's Steam, Flatpak, Snap,
+  a Deck's SD card) and open the two games' files whatever the case of their names
+  (`steam_paths.game_path`). A Steam Deck starts with the whole screen, MEDIUM graphics and FEW
+  spectators, and the prompts show its own buttons. Not played on a real Linux PC or a Deck yet.
+- `tools/check_paths.py` (in the checks: Steam library lists, paths whatever their case) and
+  `tools/check_case.py` (on a built copy: every file name the scripts and the built data ask for
+  is spelled as the disk has it, which is what Linux needs).
 
 ### Changed
+- The first start is two to three minutes where it was six (measured on one PC: a fast
+  processor, the games on a hard disk; 2 min 00 s with the games' files in the disk cache,
+  about 2 min 40 s without), and no longer twenty when the user's folder is on a hard disk:
+  - the tools that do not depend on each other run at once (`tools/setup_assets.py --jobs`, by
+    the processor's threads and the memory): the skies, the seven circuits and the arena are
+    nine jobs, and `extract_all.py` gives its models, textures and sounds to several processes.
+    What they make is the same, file for file, as one process makes;
+  - Godot imports what was extracted while the tracks are built, and a second, short import
+    takes the tracks;
+  - Godot's output reaches the log through a pipe. Written straight into a file it cost up to
+    40 ms a line on a hard disk, and an import prints fifteen thousand lines;
+  - textures are compressed on the processor (`compress_with_gpu=false`): with the graphics card
+    doing it, the import broke off whenever the game's own window was open, which the first
+    start always has, and was started over;
+  - PNG files are written at compression level 2 (half the time, 6 % larger), and the demo race
+    the menu's four Highway 17 stills are taken from runs at four times the speed.
+  The first-start screen's bar now moves inside each step.
 - A computer driver keeps pace with the player nearest to it along the road (with one player
   nothing changes).
 

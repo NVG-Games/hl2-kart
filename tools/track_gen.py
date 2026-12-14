@@ -100,7 +100,8 @@ class Mats:
             im = im.convert("RGB")
         # the WAD art is small: a smooth 4x upscale keeps it from smearing into mush up close
         im = im.resize((w * scale, h * scale), Image.LANCZOS)
-        im.save(out)
+        # (whole or not at all: the circuits are built at once and share these textures)
+        materials.save_png(im, out)
         info = {"name": key, "shader": "lightmappedgeneric", "albedo": rel, "goldsrc": True, "size": [w, h]}
         if alpha:
             info["alphatest"] = True
@@ -115,13 +116,13 @@ class Mats:
         return self.lib.material(name)
 
     def save_db(self):
-        mpath = os.path.join(ASSETS, "data", "materials.json")
-        db = json.load(open(mpath)) if os.path.exists(mpath) else {}
-        db.update(self.lib.db)
-        for k, v in self.hl1.items():
-            db[k] = {kk: vv for kk, vv in v.items() if kk != "name"}
-        with open(mpath, "w") as f:
-            json.dump(db, f, indent=1)
+        def add(db):
+            db.update(self.lib.db)
+            for k, v in self.hl1.items():
+                db[k] = {kk: vv for kk, vv in v.items() if kk != "name"}
+
+        # (the circuits are built at once: one of them at a time at the shared list)
+        materials.update_json(os.path.join(ASSETS, "data", "materials.json"), add)
 
 
 # ---------------------------------------------------------------- the spline

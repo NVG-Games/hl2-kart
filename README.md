@@ -227,14 +227,31 @@ engine sound.
    and unzip it anywhere.
 3. Run **Play HL2 Kart.bat**.
 
-The first start finds your two games and builds the game from them: 3 to 6 minutes and
-about 2 GB. After that it starts straight into the menu. The download carries Godot and
-a small Python, so there is nothing else to install, and nothing from Valve: the game's
-content is made on your computer from your own copies. When a new version is out, the
+The first start finds your two games and builds the game from them: 2 to 5 minutes (longer
+when the games are on a hard disk) and about 2 GB. After that it starts straight into the
+menu. The download carries Godot and a small Python, so there is nothing else to install, and
+nothing from Valve: the game's content is made on your computer from your own copies. When a new version is out, the
 main menu shows a download button. When an update changes the game content (new tracks,
 spectators, hazards), its first start builds the content again the same way.
 
 If Windows SmartScreen warns about an unknown app: *More info* → *Run anyway*.
+
+### Linux and the Steam Deck
+
+1. Have **Half-Life 2** and **Half-Life** installed on Steam.
+2. Download **HL2Kart-v…-linux.tar.gz** from the [latest release](https://github.com/NVG-Games/hl2-kart/releases/latest)
+   and unpack it in your home folder.
+3. Run **Play HL2 Kart.sh**.
+
+On a Steam Deck do steps 2 and 3 in Desktop Mode, then in Steam choose *Games* → *Add a
+Non-Steam Game to My Library* → *Browse* and pick `Play HL2 Kart.sh`; after that the game starts
+from Gaming Mode like any other. The Deck begins with its own settings (the whole screen,
+MEDIUM graphics, FEW spectators) and shows its own buttons in the prompts.
+
+The game finds Steam's libraries where Linux keeps them (the distribution's Steam, Flatpak,
+Snap, a Deck's SD card), and reads the two games' files whatever the case of their names.
+The Linux download is new: it is built and tried by an automated check, and has not been
+played on a real Linux PC or a Steam Deck yet. Reports are welcome.
 
 ### From source
 

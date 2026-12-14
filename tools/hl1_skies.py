@@ -15,14 +15,14 @@ import goldsrc_bsp as gb  # noqa: E402
 
 def convert(name):
     for root in ("valve_hd", "valve"):
-        src = os.path.join(gb.HL1_ROOT, root, "gfx", "env")
-        if os.path.exists(os.path.join(src, name + "rt.tga")):
+        src = gb.game_path(gb.HL1_ROOT, root, "gfx", "env")
+        if os.path.exists(gb.game_path(src, name + "rt.tga")):
             break
     else:
         print("missing sky", name)
         return None
     for f in ("rt", "bk", "lf", "ft", "up", "dn"):
-        p = os.path.join(src, name + f + ".tga")
+        p = gb.game_path(src, name + f + ".tga")
         if os.path.exists(p):
             Image.open(p).convert("RGB").save(os.path.join(make_skies.SKY, "hl1_%s%s.png" % (name, f)))
     return make_skies.build("hl1_" + name)

@@ -6,7 +6,7 @@ import numpy as np
 
 LUMPS = ["entities", "planes", "textures", "vertices", "visibility", "nodes", "texinfo", "faces",
          "lighting", "clipnodes", "leaves", "marksurfaces", "edges", "surfedges", "models"]
-from steam_paths import HL1_ROOT  # noqa: E402  (env HL1_ROOT or the Steam library)
+from steam_paths import HL1_ROOT, game_path  # noqa: E402  (env HL1_ROOT or the Steam library)
 
 
 def parse_entities(text):
@@ -149,11 +149,11 @@ class BSP30:
 
 
 def load_wads(names, roots=None):
-    roots = roots or [os.path.join(HL1_ROOT, "valve_hd"), os.path.join(HL1_ROOT, "valve")]
+    roots = roots or [game_path(HL1_ROOT, "valve_hd"), game_path(HL1_ROOT, "valve")]
     out = []
     for n in names:
         for r in roots:
-            p = os.path.join(r, n)
+            p = game_path(r, n)
             if os.path.exists(p):
                 out.append(WAD3(p))
                 break

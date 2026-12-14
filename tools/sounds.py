@@ -115,6 +115,14 @@ def export(fs, snd, out_root):
         except Exception as e:  # noqa
             print("  !! wav", snd, e)
             return None
-    with open(out, "wb") as f:
-        f.write(d)
+    write_whole(out, d)
     return "sound/" + snd
+
+
+def write_whole(out, data):
+    """Writes a file whole or not at all (several processes extract at once: tools/materials.py put_file)."""
+    import materials
+    tmp = "%s.%d.tmp" % (out, os.getpid())
+    with open(tmp, "wb") as f:
+        f.write(data)
+    materials.put_file(tmp, out)

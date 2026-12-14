@@ -2,6 +2,9 @@ extends Node
 ## Renders menu art: portraits, vehicle and item icons (transparent PNG) and in-game
 ## background stills at the window resolution (run with --resolution 1920x1080).
 ## usage: godot --path . res://tests/render_ui_assets.tscn -- [icons|backgrounds|tracks|arenas|all]
+## The first start waits for this (tools/setup_assets.py follows the lines it prints for its
+## progress bar): the demo race that the four Highway 17 stills are taken from runs at four times
+## the speed (FAST), with the physics step as long as ever.
 
 const OUT := "res://assets/ui/"
 ## Where on each lap (fraction) the menu background still is taken.
@@ -9,6 +12,9 @@ const OUT := "res://assets/ui/"
 ## gorge road, the see-saw bridge over the river gorge ahead)
 const BG_AT := {"ct17": 0.04, "black_mesa": 0.74, "xen": 0.3, "surface_tension": 0.8, "nova_prospekt": 0.4,
 	"white_forest": 0.235}
+## How much faster than life the stills' demo race runs (the physics ticks go up by as much, so
+## each step is the game's own 1/120 s).
+const FAST := 4
 var race: Node
 var cam: Camera3D
 var shots_done := {}
@@ -19,16 +25,20 @@ var mode := "all"
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
 	mode = a[0] if a.size() > 0 else "all"
+	# (the waits below are for karts to land on the grid and the loading card to fade: game time)
+	_speed(FAST)
 	if mode == "tracks" or mode == "all":
 		await _track_thumbs()
 	if mode == "tracks" or mode == "all" or mode == "arenas":
 		await _arena_thumbs()
 	if mode == "tracks" or mode == "arenas":
+		_speed(1)
 		get_tree().quit()
 		return
 	if mode != "backgrounds":
 		await _icons()
 	if mode == "icons":
+		_speed(1)
 		get_tree().quit()
 		return
 	Game.settings["demo"] = true
@@ -40,6 +50,12 @@ func _ready() -> void:
 	cam.fov = 62.0
 	cam.far = 9000.0
 	get_tree().root.add_child.call_deferred(cam)
+
+
+## The game's clock `times` as fast, each physics step still 1/120 s.
+func _speed(times: int) -> void:
+	Engine.time_scale = float(times)
+	Engine.physics_ticks_per_second = 120 * times
 
 
 func _studio(size: Vector2i) -> Array:
@@ -125,6 +141,7 @@ func _icons() -> void:
 		m.queue_free()
 		await get_tree().process_frame
 	vp.queue_free()
+	print("icons done")
 
 
 ## Three-quarter front view of every vehicle, no driver, tinted neutral.
@@ -180,7 +197,7 @@ func _track_thumbs() -> void:
 		get_tree().root.add_child(c)
 		while r.get("karts") == null or r.karts.is_empty():
 			await get_tree().process_frame
-		for f in 30:
+		for f in 12:
 			await get_tree().process_frame
 		# the race's loading card (LOADING... in the corner) is gone and its 0.3 s fade over
 		while r.get("_card") != null:
@@ -194,6 +211,7 @@ func _track_thumbs() -> void:
 		c.global_position = back.origin + back.basis.x * 2.0 + Vector3.UP * 7.0
 		c.look_at(p.center_at(14.0) + Vector3.UP * 1.5, Vector3.UP)
 		c.current = true
+		_speed(1)
 		for f in 4:
 			await get_tree().process_frame
 		var img := get_viewport().get_texture().get_image()
@@ -215,6 +233,7 @@ func _track_thumbs() -> void:
 				await get_tree().process_frame
 			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT + "backgrounds"))
 			get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path(OUT + "backgrounds/%s.png" % tr["id"]))
+		_speed(FAST)
 		r.queue_free()
 		c.queue_free()
 		for f in 3:
@@ -242,7 +261,7 @@ func _arena_thumbs() -> void:
 		get_tree().root.add_child(c)
 		while r.get("karts") == null or r.karts.is_empty():
 			await get_tree().process_frame
-		for f in 30:
+		for f in 12:
 			await get_tree().process_frame
 		while r.get("_card") != null:
 			await get_tree().process_frame
@@ -264,6 +283,7 @@ func _arena_thumbs() -> void:
 		c.global_position = mid + away * 34.0 + Vector3.UP * 15.0 + away.cross(Vector3.UP) * 10.0
 		c.look_at(mid.lerp(aim, 0.55) + Vector3.UP * 5.0, Vector3.UP)
 		c.current = true
+		_speed(1)
 		for f in 4:
 			await get_tree().process_frame
 		var img := get_viewport().get_texture().get_image()
@@ -275,6 +295,7 @@ func _arena_thumbs() -> void:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT + "tracks"))
 		img.save_png(ProjectSettings.globalize_path(OUT + "tracks/%s.png" % ar["id"]))
 		print("arena card ", ar["id"])
+		_speed(FAST)
 		r.queue_free()
 		c.queue_free()
 		for f in 3:
@@ -295,6 +316,8 @@ func _leader() -> Kart:
 func _shot(name: String) -> void:
 	shots_done[name] = true
 	cam.current = true
+	# (at the game's own pace while the picture is taken: the leader stays where the camera looks)
+	_speed(1)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -302,7 +325,9 @@ func _shot(name: String) -> void:
 	get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path(OUT + "backgrounds/%s.png" % name))
 	print("background ", name)
 	race.camera.make_current()
+	_speed(FAST)
 	if shots_done.size() >= 4:
+		_speed(1)
 		get_tree().quit()
 
 

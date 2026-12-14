@@ -690,7 +690,8 @@ class Runner:
 		var t0: float = race.race_time
 		var called := false
 		var sheltered := -1
-		while race.race_time - t0 < 75.0:
+		# (75 s of the battle; a strike called late in them is waited out to its blast)
+		while race.race_time - t0 < 75.0 or (called and sheltered < 0 and race.race_time - t0 < 110.0):
 			await _physics(1)
 			for k: Kart in race.karts:
 				if k.state != Kart.State.RESPAWN:

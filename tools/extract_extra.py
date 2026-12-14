@@ -115,18 +115,18 @@ def plan_missing(fs, index, mat_db):
             want(plan.hl2, (kind, path), fs.exists(path), path)
     for job in ea.hl1_jobs():
         if job[0] not in index or not model_files_exist(job[0]):
-            want(plan.hl1, job, any(os.path.exists(os.path.join(ea.HL1_ROOT, c)) for c in job[1]), job[0])
+            want(plan.hl1, job, any(os.path.exists(ea.game_path(ea.HL1_ROOT, c)) for c in job[1]), job[0])
     for name in ea.HL1_PROPS:
         key = ea.hl1_prop_key(name)
         if key not in index or not model_files_exist(key):
-            want(plan.hl1_props, name, os.path.exists(os.path.join(ea.HL1_ROOT, "valve", "models", name + ".mdl")),
+            want(plan.hl1_props, name, os.path.exists(ea.game_path(ea.HL1_ROOT, "valve", "models", name + ".mdl")),
                  key)
     for s in dict.fromkeys(ea.SOUNDS):
         if not hl2_sound_exists(s):
             want(plan.sounds, s, fs.exists("sound/" + s), s)
     for s in dict.fromkeys(ea.HL1_SOUNDS):
         if not hl1_sound_exists(s):
-            want(plan.hl1_sounds, s, os.path.exists(os.path.join(ea.HL1_ROOT, "valve", "sound", s)), "hl1:" + s)
+            want(plan.hl1_sounds, s, os.path.exists(ea.game_path(ea.HL1_ROOT, "valve", "sound", s)), "hl1:" + s)
     for k, (src, _names) in ea.ANIMS.items():
         if not os.path.exists(os.path.join(ea.ASSETS, "models", k + ".anims.json")):
             want(plan.anims, k, ea.anims_source_exists(fs, src), src)

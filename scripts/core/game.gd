@@ -203,6 +203,11 @@ var version := ""
 var content_version := 0
 var repo := "NVG-Games/hl2-kart"
 
+## What a Steam Deck starts with until the player saves settings of their own: the whole screen,
+## MEDIUM graphics (no realtime GI or reflections: its 1280x800 at a steady rate matters more) and
+## FEW spectators.
+const STEAM_DECK_DEFAULTS := {"fullscreen": true, "quality": 1, "crowds": 1}
+
 var music: AudioStreamPlayer
 var music_library: Array = []  # [{id, album, title}] from assets/data/music.json
 var now_playing := ""
@@ -592,6 +597,13 @@ func _load_settings() -> void:
 	if cfg.load(settings_path()) == OK:
 		for k in settings.keys():
 			settings[k] = cfg.get_value("settings", k, settings[k])
+	elif on_steam_deck():
+		settings.merge(STEAM_DECK_DEFAULTS, true)
+
+
+## A Steam Deck (Steam sets SteamDeck=1 for what it starts there, in Gaming Mode and on its desktop).
+static func on_steam_deck() -> bool:
+	return OS.get_environment("SteamDeck") == "1"
 
 
 func save_settings() -> void:

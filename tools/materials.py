@@ -1,5 +1,7 @@
 """VMT material resolution + VTF -> PNG export into the Godot project."""
+import json
 import os
+import time
 
 import numpy as np
 from PIL import Image
@@ -15,6 +17,88 @@ DX_FALLBACK = ("<dx90_20b",)
 
 def _values(block):
     return {k.lower(): v for k, v in block if not isinstance(v, list)}
+
+
+def put_file(tmp, out):
+    """Moves a finished file into place. Several processes extract at once and two may make the same
+    file: a reader never sees half of one, and whoever comes second leaves the first one's alone."""
+    for attempt in range(40):
+        try:
+            os.replace(tmp, out)
+            return
+        except PermissionError:
+            # (Windows: another process has the finished file open, or is moving its own copy in)
+            if os.path.exists(out):
+                break
+            time.sleep(0.05)
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    if not os.path.exists(out):
+        raise OSError("could not write " + out)
+
+
+class FileLock:
+    """One process at a time: a lock file made with O_EXCL. One left behind by a process that died
+    is taken over after a minute."""
+
+    def __init__(self, path, stale=60.0):
+        self.path = path
+        self.stale = stale
+
+    def __enter__(self):
+        while True:
+            try:
+                os.close(os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                return self
+            except FileExistsError:
+                try:
+                    if time.time() - os.path.getmtime(self.path) > self.stale:
+                        os.remove(self.path)
+                        continue
+                except OSError:
+                    pass
+            except PermissionError:
+                pass  # (Windows: the lock is just being removed)
+            time.sleep(0.03)
+
+    def __exit__(self, *a):
+        try:
+            os.remove(self.path)
+        except OSError:
+            pass
+
+
+def update_json(path, change, indent=1):
+    """Reads a JSON dictionary, lets change(dict) add to it and writes it back, with no other process
+    in between: the circuits are built at once and all add their materials to the one
+    assets/data/materials.json. The file is replaced whole."""
+    with FileLock(path + ".lock"):
+        db = {}
+        if os.path.exists(path):
+            with open(path) as f:
+                db = json.load(f)
+        change(db)
+        tmp = "%s.%d.tmp" % (path, os.getpid())
+        with open(tmp, "w") as f:
+            json.dump(db, f, indent=indent)
+        for attempt in range(100):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                time.sleep(0.05)  # (Windows: something has the old file open for a moment)
+        else:
+            os.remove(tmp)
+            raise OSError("could not write " + path)
+    return db
+
+
+def save_png(img, out):
+    """Writes a PNG whole or not at all. Compression level 2 takes half the time of the default 6 for
+    files 6 % larger; these files are only what Godot imports its own textures from."""
+    tmp = "%s.%d.tmp" % (out, os.getpid())
+    img.save(tmp, format="PNG", optimize=False, compress_level=2)
+    put_file(tmp, out)
 
 
 class MaterialLib:
@@ -112,11 +196,13 @@ class MaterialLib:
             mask = a[:, :, 3].copy()
             a[:, :, 1] = 255 - a[:, :, 1]  # DirectX (Y-) -> OpenGL (Y+)
             a[:, :, 3] = 255
-            self._save(Image.fromarray(a, "RGBA").convert("RGB"), rel)
+            # the mask first: the normal map being there says both are (another process, or a later
+            # run, looks for the mask as soon as it sees the map)
             if mask.min() < 250:
                 mrel = self._png_rel(tex, "_mask")
                 self._save(Image.fromarray(mask, "L"), mrel)
                 result["mask"] = mrel
+            self._save(Image.fromarray(a, "RGBA").convert("RGB"), rel)
         else:
             a = np.array(img)
             has_alpha = a[:, :, 3].min() < 250
@@ -129,15 +215,16 @@ class MaterialLib:
         out = os.path.join(self.assets_root, rel)
         os.makedirs(os.path.dirname(out), exist_ok=True)
         if not os.path.exists(out):
-            img.save(out, optimize=False, compress_level=6)
+            save_png(img, out)
 
     def derived(self, rel_png, suffix, fn):
         """Create a derived PNG (e.g. self-illum = rgb*alpha) next to the source."""
         out_rel = rel_png[:-4] + suffix + ".png"
         out = os.path.join(self.assets_root, out_rel)
         if not os.path.exists(out):
-            src = Image.open(os.path.join(self.assets_root, rel_png)).convert("RGBA")
-            fn(src).save(out)
+            with Image.open(os.path.join(self.assets_root, rel_png)) as im:
+                src = im.convert("RGBA")
+            save_png(fn(src), out)
         return out_rel
 
     # ---------- materials ----------

@@ -24,6 +24,12 @@ jobs:
       - name: Python tools compile
         run: python -m compileall -q tools
 
+      - name: Tools without game content, and the Linux launcher
+        # (this runner's file system tells "Sound" from "sound": the paths check is a real one here)
+        run: |
+          python tools/check_paths.py
+          sh -n "Play HL2 Kart.sh"
+
       - name: Get Godot
         run: |
           curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/$GODOT/Godot_v${GODOT}_linux.x86_64.zip"
