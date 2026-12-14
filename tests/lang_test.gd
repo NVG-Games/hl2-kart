@@ -7,7 +7,8 @@ extends Node
 ##    texts the game is known by are there;
 ##  - Controls: what a Label, a Button and a prompt line show follows the language, there and back;
 ##  - with the built content: a race and a battle in Russian. Every text on the Hud, the pause menu
-##    and the results has an entry (nothing left in English), and fits its box.
+##    and the results has an entry (nothing left in English), and fits its box;
+##  - OPTIONS > GAME > Language by real clicks: РУССКИЙ turns the menu Russian at once, ENGLISH back.
 ## Prints each failure and a total; exits 1 on any failure.
 ## usage: godot --headless --path . res://tests/lang_test.tscn [-- ci] [-- shots <dir>]
 ##   ci: without the built content (the first three parts). shots <dir>: run in a window and save
@@ -24,7 +25,7 @@ class Runner:
 
 	const RACE := "res://scenes/race.tscn"
 	## Text that stays as it is in every language.
-	const KEEP := ["HALF-LIFE", "KART", "CT17", "G-Man", "G-MAN", "Crossfire", "CROSSFIRE", "LAN", "UDP", "OK", "HUD", "MPH", "AUX",
+	const KEEP := ["HALF-LIFE", "KART", "CT17", "G-Man", "G-MAN", "Crossfire", "CROSSFIRE", "LAN", "UDP", "OK", "HUD", "MPH", "AUX", "ENGLISH",
 		"TAB", "ENTER", "ESC", "SHIFT", "CTRL", "SPACE", "W A S D"]
 
 	var failures := 0
@@ -102,6 +103,7 @@ class Runner:
 			await _race()
 			if Game.track_installed("dm_crossfire"):
 				await _battle()
+			await _options()
 		for key in _saved:
 			if _saved[key] == null:
 				Game.settings.erase(key)
@@ -111,7 +113,7 @@ class Runner:
 		Game.mode = "race"
 		Game.stop_music()
 		var last := get_tree().current_scene
-		if last != null and last.scene_file_path == RACE:
+		if last != null and last.scene_file_path in [RACE, "res://scenes/main.tscn"]:
 			get_tree().paused = false
 			last.queue_free()
 			await _frames(3)
@@ -175,6 +177,7 @@ class Runner:
 				if n > groups or (not p is String and n < 1):
 					bad.append((r["rx"] as RegEx).get_pattern())
 		check(bad.is_empty(), "no entry asks for a piece its English does not have %s" % [bad.slice(0, 3)])
+		check(c.duplicates.is_empty(), "no English text has two entries %s" % [c.duplicates.slice(0, 5)])
 		var empty := 0
 		for id: String in c.exact:
 			if str(c.exact[id]).strip_edges() == "" and id.strip_edges() != "":
@@ -218,6 +221,76 @@ class Runner:
 		check(is_equal_approx(typed.get_minimum_size().x, typed_wide), "a Control marked as typed text is never touched")
 		box.queue_free()
 		await _frames(1)
+
+	# ---------------------------------------------------------------- OPTIONS > GAME > Language
+
+	## A hand's click: move, press, two frames, release (in the canvas's own coordinates).
+	func _click(c: Control) -> void:
+		var p := c.get_global_rect().get_center()
+		var m := InputEventMouseMotion.new()
+		m.position = p
+		m.global_position = p
+		get_viewport().push_input(m, true)
+		await _frames(1)
+		for down in [true, false]:
+			var b := InputEventMouseButton.new()
+			b.position = p
+			b.global_position = p
+			b.button_index = MOUSE_BUTTON_LEFT
+			b.pressed = down
+			b.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+			get_viewport().push_input(b, true)
+			await _frames(2)
+
+	func _button(from: Node, text: String) -> Button:
+		for b in from.find_children("*", "Button", true, false):
+			if (b as Button).text == text and (b as Button).is_visible_in_tree():
+				return b
+		return null
+
+	func _options() -> void:
+		print("-- OPTIONS > GAME > Language, by clicks")
+		Game.mode = "race"
+		Game.settings["language"] = "en"
+		Lang.apply("en")
+		get_tree().paused = false
+		get_tree().change_scene_to_file("res://scenes/main.tscn")
+		var menu: Node = null
+		for i in 600:
+			var cs := get_tree().current_scene
+			if cs != null and cs.scene_file_path == "res://scenes/main.tscn" and cs.is_node_ready() and cs.get("items") != null:
+				menu = cs
+				break
+			await _frames(1)
+		check(menu != null, "the main menu is up")
+		if menu == null:
+			return
+		await _frames(10)
+		var first := menu.items.get_child(0) as Button
+		var wide_en := first.get_minimum_size().x
+		var o := OptionsPanel.new()
+		menu._open(o)
+		await _frames(4)
+		o.tabs.current_tab = 2
+		await _frames(4)
+		var ru := _button(o, "РУССКИЙ")
+		var en := _button(o, "ENGLISH")
+		check(ru != null and en != null and en.button_pressed, "the GAME tab offers ENGLISH and РУССКИЙ, ENGLISH picked")
+		if ru == null or en == null:
+			return
+		await _click(ru)
+		await _frames(4)
+		check(Lang.current() == "ru" and str(Game.settings["language"]) == "ru", "a click on РУССКИЙ: the game is in Russian (%s)" % Lang.current())
+		check(tr("NEW RACE") == "НОВАЯ ГОНКА" and not is_equal_approx(first.get_minimum_size().x, wide_en),
+			"the menu behind the dialog changed with it (NEW RACE is %s)" % tr("NEW RACE"))
+		check(_leftovers(o).is_empty(), "the GAME tab in Russian: nothing left in English %s" % [_leftovers(o)])
+		await _shot("ru_options_game")
+		await _click(en)
+		await _frames(4)
+		check(Lang.current() == "en" and str(Game.settings["language"]) == "en" and is_equal_approx(first.get_minimum_size().x, wide_en),
+			"a click on ENGLISH: back to English")
+		o.close()
+		await _frames(3)
 
 	# ---------------------------------------------------------------- a race and a battle in Russian
 

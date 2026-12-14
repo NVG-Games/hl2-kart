@@ -64,7 +64,7 @@ All notable changes to Half-Life 2: Kart. Versions follow [semantic versioning](
   the game itself (`scripts/core/lang.gd`): what a screen shows is looked up when it is shown, so
   a line with numbers and names in it has a pattern for an entry ("LAP %d/%d"), and a word can
   follow a number (1 фраг, 2 фрага, 5 фрагов). Racers, tracks and items carry the names of
-  Half-Life's own Russian edition. 2390 entries: the game's 840 and the editor's 1550. Names of
+  Half-Life's own Russian edition. About 2400 entries: 840 for the game, 1550 for the editor. Names of
   models, materials and skies in the editor stay as their files have them.
 - `tools/l10n_extract.py` lists the scripts' text, and with `--missing locale/ru.po` what has no
   entry yet; `tests/ui_fit.tscn -- <out> <size> ru` checks that every menu screen fits in Russian

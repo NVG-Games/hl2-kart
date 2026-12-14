@@ -142,7 +142,8 @@ func _cut(n: Node, t: Node) -> Array:
 		var txt := t.tr(b.text) if b.auto_translate_mode != Node.AUTO_TRANSLATE_MODE_DISABLED else b.text
 		var sb := b.get_theme_stylebox("normal")
 		var pad := sb.get_content_margin(SIDE_LEFT) + sb.get_content_margin(SIDE_RIGHT) if sb != null else 0.0
-		if b.icon != null:
+		# (a picture beside the text takes room from it; one above or below it does not)
+		if b.icon != null and b.vertical_icon_alignment == VERTICAL_ALIGNMENT_CENTER:
 			pad += b.icon.get_width() + b.get_theme_constant("h_separation")
 		var f := b.get_theme_font("font")
 		var w := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x + pad if f != null else 0.0

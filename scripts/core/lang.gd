@@ -94,6 +94,8 @@ class Catalog:
 	var exact := {}  # English -> text
 	var rules: Array = []  # patterns: {rx, parts, letters}
 	var count := 0  # entries read
+	var duplicates: Array[String] = []  # English texts with more than one entry (the last one wins: a mistake in the file)
+	var _ids := {}
 	var _by_head := {}  # the first two letters of a pattern's own text -> its rules
 	var _headless: Array = []  # patterns that begin with a piece
 	var _cache := {}  # finished texts that went through the patterns -> text ("" for none)
@@ -141,6 +143,9 @@ class Catalog:
 	func add(id: String, text: String) -> void:
 		if id == "" or text == "":
 			return
+		if _ids.has(id):
+			duplicates.append(id)
+		_ids[id] = true
 		count += 1
 		_capitals = false
 		_cache.clear()
