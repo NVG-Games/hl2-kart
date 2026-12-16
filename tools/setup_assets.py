@@ -63,6 +63,7 @@ LOG = None  # open file when --log is given: all output goes there
 STATUS = None  # path of the JSON progress file when --status is given
 JOBS = 1  # tools run at once (--jobs)
 _log_lock = threading.Lock()
+_status_lock = threading.Lock()
 
 
 def log(*a):
@@ -105,12 +106,28 @@ def default_jobs():
 
 
 def status(**kw):
+    """The progress file the first-start screen reads. More than one thread writes it (a job's end,
+    the import's progress) and the game reads it twice a second: one writer at a time, and a
+    replace that meets the game's read is tried again (Windows refuses to replace a file that is
+    open). It never raises. (In 0.4.0's first build two threads wrote it at once, the import's
+    output reader died of the PermissionError, and Godot's import hung on its full pipe.)"""
     if not STATUS:
         return
-    tmp = STATUS + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(kw, f)
-    os.replace(tmp, STATUS)
+    with _status_lock:
+        tmp = STATUS + ".tmp"
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(kw, f)
+        except OSError:
+            return
+        for i in range(250):
+            try:
+                os.replace(tmp, STATUS)
+                return
+            except PermissionError:
+                time.sleep(0.02)
+            except OSError:
+                return
 
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -128,12 +145,17 @@ def start(args, cwd=HERE, tag="", on_line=None):
                          stdin=subprocess.DEVNULL, **kw)
 
     def pump():
+        # (this thread must read to the end whatever happens: a tool whose output nobody reads
+        # stops once the pipe is full, and the setup waits for it for ever)
         for raw in p.stdout:
             line = _ANSI.sub("", raw.decode("utf-8", "replace")).rstrip()
             if not line:
                 continue
             if on_line:
-                on_line(line)
+                try:
+                    on_line(line)
+                except Exception as e:
+                    log("(reading %s: %r)" % (tag.strip() or os.path.basename(str(args[0])), e))
             with _log_lock:
                 if LOG:
                     LOG.write(tag + line + "\n")
@@ -212,10 +234,13 @@ def run_import(godot, on_progress=None):
     """Godot's import of thousands of new files now and then dies part way; a second
     pass picks up where it stopped. on_progress(0..1) follows the import itself (the scan that
     comes before it is a few seconds)."""
+    last = [-1]
+
     def line(s):
         m = _PERCENT.match(s)
-        if m and on_progress and m.group(2) == "reimport":
-            on_progress(int(m.group(1)) / 100.0)
+        if m and on_progress and m.group(2) == "reimport" and int(m.group(1)) != last[0]:
+            last[0] = int(m.group(1))
+            on_progress(last[0] / 100.0)
 
     try:
         run([godot, "--headless", "--path", ROOT, "--import"], cwd=ROOT, on_line=line)
@@ -241,13 +266,15 @@ def import_while(godot, work, on_import=None):
     over), so it never sees a file that is half written: what appears later is left for the second
     import. on_import(0..1) follows both imports."""
     listed = threading.Event()
+    last = [-1]
 
     def line(s):
         m = _PERCENT.match(s)
         if m and m.group(2) == "reimport":
             listed.set()
-            if on_import:
-                on_import(0.7 * int(m.group(1)) / 100.0)
+            if on_import and int(m.group(1)) != last[0]:
+                last[0] = int(m.group(1))
+                on_import(0.7 * last[0] / 100.0)
 
     p, t = start([godot, "--headless", "--path", ROOT, "--import"], cwd=ROOT, tag="[import] ", on_line=line)
     try:
