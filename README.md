@@ -4,18 +4,19 @@
 
 <p align="center">
   <b>A Mario Kart–style racer for Godot 4.7, built from your own copies of Half-Life 2 and Half-Life.</b><br>
-  Seven long circuits with shortcuts · 12 racers · 6 vehicles · HL2 items · track hazards · drifting and boosts · LAN and internet multiplayer
+  Seven long circuits with shortcuts · a battle arena · 12 racers · 6 vehicles · HL2 items · track hazards · drifting, slipstreams and tricks · split screen for up to four · LAN and internet multiplayer · in English and Russian
 </p>
 
 <p align="center">
   <img alt="Godot 4.7" src="https://img.shields.io/badge/Godot-4.7-478cbf?logo=godotengine&logoColor=white">
   <img alt="License: PolyForm Noncommercial" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-orange">
-  <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078d6">
+  <img alt="Platform: Windows, Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078d6">
   <img alt="Fan project, not affiliated with Valve" src="https://img.shields.io/badge/fan%20project-not%20affiliated%20with%20Valve-555">
 </p>
 
 <p align="center">
   <a href="https://github.com/NVG-Games/hl2-kart/releases/latest"><img alt="Download for Windows" src="https://img.shields.io/badge/DOWNLOAD-Windows-ff9b00?style=for-the-badge&logo=windows&logoColor=white"></a>
+  <a href="#linux-and-the-steam-deck"><img alt="Download for Linux and the Steam Deck" src="https://img.shields.io/badge/DOWNLOAD-Linux%20%26%20Steam%20Deck-ff9b00?style=for-the-badge&logo=linux&logoColor=white"></a>
   <a href="https://github.com/NVG-Games/hl2-kart/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/NVG-Games/hl2-kart?style=for-the-badge&label=version&color=333"></a>
 </p>
 
@@ -27,42 +28,42 @@
 > See [LEGAL.md](LEGAL.md).
 
 <a id="new"></a>
-## New in 0.3.0
+## New in 0.4.0
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/media/new_teleport.webp" alt="Nova Prospekt: the Combine teleport's hoops and bubble put a kart back on the road"></td>
-    <td width="33%"><img src="docs/media/new_train.webp" alt="White Forest: karts wait at the level crossing while a freight train goes by"></td>
-    <td width="33%"><img src="docs/media/new_strider.webp" alt="CT17: a strider walks beside the road and lays its blue laser on a kart"></td>
+    <td width="33%"><img src="docs/media/new_split.webp" alt="Split screen for four: four views of one race, each following its own kart"></td>
+    <td width="33%"><img src="docs/media/new_battle.webp" alt="Battle mode in Crossfire: the air strike is called in the bunker, the doors come down and the yard outside is blasted"></td>
+    <td width="33%"><img src="docs/media/new_slipstream.webp" alt="Slipstream: a buggy tucks in behind another one, streaks of air fly past and it shoots ahead with SLIPSTREAM!"></td>
   </tr>
   <tr>
-    <td align="center" valign="top"><b>Nova Prospekt</b> (new): a Combine teleport bubble puts you back</td>
-    <td align="center" valign="top"><b>White Forest</b> (new): the barrier is down, wait for the train</td>
-    <td align="center" valign="top"><b>CT17 in ruins</b>: three striders hunt any kart</td>
+    <td align="center" valign="top"><b>Split screen</b>: two to four players on one PC</td>
+    <td align="center" valign="top"><b>Battle mode</b>: Crossfire, frags and the air strike</td>
+    <td align="center" valign="top"><b>Slipstream</b>: two seconds in the tow, then a boost</td>
   </tr>
   <tr>
-    <td><img src="docs/media/new_crane.webp" alt="Highway 17: the dock crane swings its magnet down over the road"></td>
-    <td><img src="docs/media/new_xen.webp" alt="Xen: a kart spins in bullsquid acid, then alien slaves' lightning strikes"></td>
-    <td><img src="docs/media/new_supergrav.webp" alt="The supercharged gravity gun blasts the kart in front over the shooter's head"></td>
+    <td><img src="docs/media/new_trick.webp" alt="A trick: the buggy flips off a ramp and lands with TRICK! and a boost"></td>
+    <td><img src="docs/media/new_replay.webp" alt="The finish replay: the karts come over the line again in slow motion, seen from the roadside"></td>
+    <td><img src="docs/media/new_russian.jpg" alt="A race in Russian: МАРШ! in the middle of the screen and the HUD in Russian"></td>
   </tr>
   <tr>
-    <td align="center" valign="top"><b>Highway 17 by the sea</b>: mind the dock crane's magnet</td>
-    <td align="center" valign="top"><b>Xen comes alive</b>: bullsquids spit acid on the road</td>
-    <td align="center" valign="top"><b>Supercharged gravity gun</b>: the karts in front go sky-high</td>
+    <td align="center" valign="top"><b>Tricks</b>: turn over in the air, boost on landing</td>
+    <td align="center" valign="top"><b>Finish replay</b>, and a photo mode in the pause menu</td>
+    <td align="center" valign="top"><b>In Russian</b>: the whole game and the track editor</td>
   </tr>
 </table>
 
-The first start after updating builds the content again, once. Online, everyone needs
-0.3.0.
+The first start after updating builds the content again, once. Online, 0.4.0 still speaks
+network protocol 5 and can race 0.3.0 and 0.3.1, but only 0.4.0 has slipstreams and tricks:
+for a fair race, everyone updates.
 
-Two new tracks make seven. Highway 17 moved to the coast, CT17 is City 17 in ruins and
-Xen's wildlife is awake. Falling off is different on every track now, with six kinds of
-rescue: a scanner takes your photo, a rebel crane lifts you out with its magnet, vortigaunts
-beam you back. The gravity gun pulls
-the kart ahead back over you, Dog gallops with Half-Life 2's own animations and the bathtub
-has two propane-tank thrusters. And there is a [track editor](#track-editor): build your own
-track in 3D, drive it, and race it online, where friends download it in the lobby. Every change
-is in [CHANGELOG.md](CHANGELOG.md#030---2026-11-20).
+Two to four players can race on one PC now, two of them on one keyboard, and **Battle** puts
+eight racers in Half-Life's deathmatch map Crossfire, where the button in the bunker still
+calls an air strike. The racing got slipstreams, tricks in the air, faster music on the final
+lap, a replay of the finish and a photo mode. The whole game speaks Russian, there is a
+download for [Linux and the Steam Deck](#linux-and-the-steam-deck), and the first start is
+about three times faster (two minutes instead of six on our test PC). Every change is in
+[CHANGELOG.md](CHANGELOG.md#040---2026-12-16).
 
 ## The circuits
 
@@ -318,7 +319,6 @@ The pause menu lists every player's keys.
 
 <p align="center"><img src="docs/media/split.jpg" width="720" alt="Split screen for two: Alyx above in a scout car, Gordon below in a muscle car, each with its own position, lap, map and speed"></p>
 
-<a id="track-editor"></a>
 ### Battle
 
 **Battle** in the main menu: eight racers in an arena, frags in place of laps. Every hit on
@@ -375,6 +375,7 @@ Photos are PNG files as large as the game's window, in `Pictures/HL2 Kart`.
 
 <p align="center"><img src="docs/media/replay.jpg" width="720" alt="The finish replay: black bars, REPLAY in the corner, the karts crossing the line seen from the roadside"></p>
 
+<a id="track-editor"></a>
 ## Track editor
 
 TRACK EDITOR in the main menu opens your tracks (MY TRACKS), the ones you downloaded

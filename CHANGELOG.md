@@ -3,7 +3,14 @@
 All notable changes to Half-Life 2: Kart. Versions follow [semantic versioning](https://semver.org):
 `MAJOR.MINOR.PATCH` (while in 0.x, MINOR is a feature release and PATCH a fix).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-16
+
+Battle mode in Half-Life's Crossfire with its air strike, split screen for two to four players on
+one PC, slipstreams, tricks, a finish replay and a photo mode, the whole game and the track editor
+in Russian, a download for Linux and the Steam Deck, and a first start about three times faster.
+The first start after updating builds the content again, once (content 5). Online, 0.4.0 still
+speaks network protocol 5 and can race 0.3.0 and 0.3.1, but only 0.4.0 has slipstreams and
+tricks: for a fair race, everyone updates.
 
 ### Added
 - Split screen: two to four players on one PC, offline. NEW RACE > SPLIT SCREEN opens the players

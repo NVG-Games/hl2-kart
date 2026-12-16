@@ -4,18 +4,19 @@
 
 <p align="center">
   <b>Картинг в духе Mario Kart на Godot 4.7, собранный из ваших копий Half-Life 2 и Half-Life.</b><br>
-  Семь больших трасс со срезками · 12 гонщиков · 6 машин · предметы из HL2 · ловушки на трассах · дрифт и турбо · игра по сети и через интернет
+  Семь больших трасс со срезками · арена для битв · 12 гонщиков · 6 машин · предметы из HL2 · ловушки на трассах · дрифт, слипстрим и трюки · сплит-скрин до четырёх игроков · игра по сети и через интернет · на русском и английском
 </p>
 
 <p align="center">
   <img alt="Godot 4.7" src="https://img.shields.io/badge/Godot-4.7-478cbf?logo=godotengine&logoColor=white">
   <img alt="License: PolyForm Noncommercial" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-orange">
-  <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078d6">
+  <img alt="Platform: Windows, Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078d6">
   <img alt="Fan project, not affiliated with Valve" src="https://img.shields.io/badge/fan%20project-not%20affiliated%20with%20Valve-555">
 </p>
 
 <p align="center">
   <a href="https://github.com/NVG-Games/hl2-kart/releases/latest"><img alt="Скачать для Windows" src="https://img.shields.io/badge/DOWNLOAD-Windows-ff9b00?style=for-the-badge&logo=windows&logoColor=white"></a>
+  <a href="#linux-и-steam-deck"><img alt="Скачать для Linux и Steam Deck" src="https://img.shields.io/badge/DOWNLOAD-Linux%20%26%20Steam%20Deck-ff9b00?style=for-the-badge&logo=linux&logoColor=white"></a>
   <a href="https://github.com/NVG-Games/hl2-kart/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/NVG-Games/hl2-kart?style=for-the-badge&label=version&color=333"></a>
 </p>
 
@@ -27,41 +28,42 @@
 > Подробности в [LEGAL.md](LEGAL.md).
 
 <a id="new"></a>
-## Новое в 0.3.0
+## Новое в 0.4.0
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/media/new_teleport.webp" alt="Nova Prospekt: кольца и пузырь телепорта Альянса возвращают машину на дорогу"></td>
-    <td width="33%"><img src="docs/media/new_train.webp" alt="White Forest: машины ждут на переезде, пока проходит товарный поезд"></td>
-    <td width="33%"><img src="docs/media/new_strider.webp" alt="CT17: страйдер шагает вдоль дороги и наводит синий лазер на машину"></td>
+    <td width="33%"><img src="docs/media/new_split.webp" alt="Сплит-скрин на четверых: четыре вида одной гонки, у каждого свой карт"></td>
+    <td width="33%"><img src="docs/media/new_battle.webp" alt="Битва в Crossfire: в бункере вызван авиаудар, двери опускаются, а двор снаружи накрывает взрывом"></td>
+    <td width="33%"><img src="docs/media/new_slipstream.webp" alt="Слипстрим: багги идёт вплотную за другим картом, мимо летят струи воздуха, и он вырывается вперёд"></td>
   </tr>
   <tr>
-    <td align="center" valign="top"><b>Nova Prospekt</b> (новая): пузырь телепорта Альянса вернёт на трассу</td>
-    <td align="center" valign="top"><b>White Forest</b> (новая): шлагбаум опущен, ждём поезд</td>
-    <td align="center" valign="top"><b>CT17 в руинах</b>: три страйдера охотятся на любую машину</td>
+    <td align="center" valign="top"><b>Сплит-скрин</b>: от двух до четырёх игроков на одном ПК</td>
+    <td align="center" valign="top"><b>Битва</b>: Crossfire, фраги и авиаудар</td>
+    <td align="center" valign="top"><b>Слипстрим</b>: две секунды за чужим картом, потом ускорение</td>
   </tr>
   <tr>
-    <td><img src="docs/media/new_crane.webp" alt="Highway 17: портовый кран опускает магнит над дорогой"></td>
-    <td><img src="docs/media/new_xen.webp" alt="Xen: машину крутит в кислоте буллсквида, потом бьёт молния вортигонта"></td>
-    <td><img src="docs/media/new_supergrav.webp" alt="Усиленная гравипушка подбрасывает машину впереди над головой стрелка"></td>
+    <td><img src="docs/media/new_trick.webp" alt="Трюк: багги делает сальто с трамплина и приземляется с ускорением"></td>
+    <td><img src="docs/media/new_replay.webp" alt="Повтор финиша: карты ещё раз пересекают линию в замедлении, вид с обочины"></td>
+    <td><img src="docs/media/new_russian.jpg" alt="Гонка на русском: МАРШ! посреди экрана, панели гонки на русском"></td>
   </tr>
   <tr>
-    <td align="center" valign="top"><b>Highway 17 у моря</b>: берегитесь магнита портового крана</td>
-    <td align="center" valign="top"><b>Xen ожил</b>: буллсквиды плюются кислотой на дорогу</td>
-    <td align="center" valign="top"><b>Усиленная гравипушка</b>: машины впереди улетают в небо</td>
+    <td align="center" valign="top"><b>Трюки</b>: переворот в воздухе, ускорение при приземлении</td>
+    <td align="center" valign="top"><b>Повтор финиша</b> и фоторежим в меню паузы</td>
+    <td align="center" valign="top"><b>По-русски</b>: вся игра и редактор трасс</td>
   </tr>
 </table>
 
 При первом запуске после обновления контент один раз соберётся заново. В сетевой игре
-версия 0.3.0 нужна всем.
+0.4.0 по-прежнему говорит на сетевом протоколе 5 и может гоняться с 0.3.0 и 0.3.1, но
+слипстрим и трюки есть только в 0.4.0: для честной гонки обновитесь все.
 
-С двумя новыми трассами их теперь семь. Highway 17 переехала на побережье, CT17 лежит в
-руинах, а обитатели Xen проснулись. Спасают теперь на каждой трассе по-своему, всего шесть
-видов спасения: сканер фотографирует вас, кран повстанцев вытаскивает магнитом, вортигонты возвращают своими
-лучами. Гравипушка переносит машину впереди над вами и бросает позади, Дог бегает с
-анимациями из самой Half-Life 2, а у ванны появились два пропановых баллона-движка. А ещё в игре есть
-[редактор трасс](#track-editor): стройте свою трассу в 3D, катайтесь по ней и гоняйте по сети,
-где друзья скачивают её прямо в лобби. Все изменения в [CHANGELOG.md](CHANGELOG.md#030---2026-11-20).
+Теперь на одном ПК могут гоняться от двух до четырёх игроков, двое даже за одной
+клавиатурой, а **Битва** выводит восемь гонщиков на карту Crossfire из сетевой игры
+Half-Life, где кнопка в бункере по-прежнему вызывает авиаудар. В гонках появились слипстрим,
+трюки в воздухе, ускоренная музыка на последнем круге, повтор финиша и фоторежим. Вся игра
+говорит по-русски, есть сборка для [Linux и Steam Deck](#linux-и-steam-deck), а первый запуск
+стал примерно в три раза быстрее: две минуты вместо шести на нашем тестовом ПК. Все изменения
+в [CHANGELOG.md](CHANGELOG.md#040---2026-12-16).
 
 ## Трассы
 
@@ -316,7 +318,6 @@ Switch, Steam Deck и другие), и игра показывает кнопк
 
 <p align="center"><img src="docs/media/split.jpg" width="720" alt="Сплит-скрин на двоих: сверху Аликс на багги, снизу Гордон на маслкаре, у каждого своя позиция, круг, карта и скорость"></p>
 
-<a id="track-editor"></a>
 ### Битва
 
 **Battle** в главном меню: восемь гонщиков на арене, вместо кругов считаются фраги. Каждое
@@ -373,6 +374,7 @@ Switch, Steam Deck и другие), и игра показывает кнопк
 
 <p align="center"><img src="docs/media/replay.jpg" width="720" alt="Повтор финиша: чёрные полосы, REPLAY в углу, машины пересекают черту, вид с обочины"></p>
 
+<a id="track-editor"></a>
 ## Редактор трасс
 
 TRACK EDITOR в главном меню открывает ваши трассы (MY TRACKS), скачанные (DOWNLOADED) и пять
