@@ -62,7 +62,7 @@ eight racers in Half-Life's deathmatch map Crossfire, where the button in the bu
 calls an air strike. The racing got slipstreams, tricks in the air, faster music on the final
 lap, a replay of the finish and a photo mode. The whole game speaks Russian, there is a
 download for [Linux and the Steam Deck](#linux-and-the-steam-deck), and the first start is
-about three times faster (two minutes instead of six on our test PC). Every change is in
+twice as fast (under four minutes on our test PC, where 0.3.1 took eight). Every change is in
 [CHANGELOG.md](CHANGELOG.md#040---2026-12-16).
 
 ## The circuits

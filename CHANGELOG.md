@@ -7,7 +7,7 @@ All notable changes to Half-Life 2: Kart. Versions follow [semantic versioning](
 
 Battle mode in Half-Life's Crossfire with its air strike, split screen for two to four players on
 one PC, slipstreams, tricks, a finish replay and a photo mode, the whole game and the track editor
-in Russian, a download for Linux and the Steam Deck, and a first start about three times faster.
+in Russian, a download for Linux and the Steam Deck, and a first start in half the time.
 The first start after updating builds the content again, once (content 5). Online, 0.4.0 still
 speaks network protocol 5 and can race 0.3.0 and 0.3.1, but only 0.4.0 has slipstreams and
 tricks: for a fair race, everyone updates.
@@ -103,9 +103,9 @@ tricks: for a fair race, everyone updates.
   is spelled as the disk has it, which is what Linux needs).
 
 ### Changed
-- The first start is two to three minutes where it was six (measured on one PC: a fast
-  processor, the games on a hard disk; 2 min 00 s with the games' files in the disk cache,
-  about 2 min 40 s without), and no longer twenty when the user's folder is on a hard disk:
+- The first start takes half the time: a fresh install of the download, on one PC (a fast
+  processor, the games on a hard disk), built the content in 3 min 50 s where 0.3.1's took
+  8 min 03 s, and it no longer takes twenty minutes when the user's folder is on a hard disk:
   - the tools that do not depend on each other run at once (`tools/setup_assets.py --jobs`, by
     the processor's threads and the memory): the skies, the seven circuits and the arena are
     nine jobs, and `extract_all.py` gives its models, textures and sounds to several processes.
